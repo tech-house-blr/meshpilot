@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="static/favicon.svg" alt="Mesh Pilot" width="128" height="128">
+  <img src="meshpilot/static/favicon.svg" alt="Mesh Pilot" width="128" height="128">
 </p>
 
 <h1 align="center">Mesh Pilot</h1>
@@ -37,8 +37,8 @@ git clone https://github.com/tech-house-blr/meshpilot.git
 cd meshpilot
 python3 -m venv venv
 ./venv/bin/pip install -r requirements.txt
-./venv/bin/python set_password.py     # creates config.json and sets the admin password
-./venv/bin/python app.py              # listens on 127.0.0.1:8080
+./venv/bin/python scripts/set_password.py   # creates data/config.json and sets the admin password
+./venv/bin/python -m meshpilot              # listens on 127.0.0.1:8080
 ```
 
 Open `http://127.0.0.1:8080` and sign in. To reach it from your other devices, put it behind `tailscale serve`, which also gives you HTTPS:
@@ -68,7 +68,7 @@ Or set `MESHPILOT_HOST` (and optionally `MESHPILOT_PORT`) to listen on another a
 
 ## Configuration
 
-`set_password.py` creates `config.json`. These keys are optional:
+`scripts/set_password.py` creates `data/config.json`. These keys are optional:
 
 | Key | Meaning |
 |---|---|
@@ -81,9 +81,9 @@ Environment variables:
 |---|---|
 | `MESHPILOT_HOST` | Address to listen on (default `127.0.0.1`) |
 | `MESHPILOT_PORT` | Port to listen on (default `8080`) |
-| `MESHPILOT_STATE_DIR` | Where `config.json`, `audit.log`, `sessions.db` and `metrics.db` live (default: the code folder) |
+| `MESHPILOT_STATE_DIR` | Where `config.json`, `audit.log`, `sessions.db` and `metrics.db` live (default: `data/`) |
 
-Setting a password with `set_password.py` signs everyone out. Keep `config.json`, `vault.key` and `audit.log` private. They are git-ignored.
+Setting a password with `scripts/set_password.py` signs everyone out. Keep everything in `data/` private. It is git-ignored.
 
 ## Testing
 
@@ -97,14 +97,16 @@ The agent has its own Go tests: `cd agent && go test ./...`.
 
 | Path | What it is |
 |---|---|
-| `app.py` | The Flask server: pages, APIs, host console |
-| `authz.py` | Who may view, scan or use a machine, with a reason code for every denial |
-| `sessions.py` | Server-side sessions |
-| `credvault.py` | The encrypted credential vault |
-| `audit.py` | The hash-chained audit log |
-| `connectors/` | Device discovery (Tailscale) and capability records |
+| `meshpilot/` | The Python package. `app.py` is the Flask server (pages, APIs, host console) |
+| `meshpilot/authz.py` | Who may view, scan or use a machine, with a reason code for every denial |
+| `meshpilot/sessions.py` | Server-side sessions |
+| `meshpilot/credvault.py` | The encrypted credential vault |
+| `meshpilot/audit.py` | The hash-chained audit log |
+| `meshpilot/connectors/` | Device discovery (Tailscale) and capability records |
+| `meshpilot/templates/`, `meshpilot/static/` | The web console, including noVNC |
 | `agent/` | The Mesh Pilot agent, in Go: RFB server with pluggable screen and input backends |
-| `templates/`, `static/` | The web console, including noVNC |
+| `scripts/` | `set_password.py` and the UI audit script |
+| `data/` | Your config, databases and audit log. Created on first run, git-ignored |
 | `tests/` | The test suite |
 | `docs/` | Roadmap, threat model, gap analysis |
 

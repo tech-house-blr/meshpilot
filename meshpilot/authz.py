@@ -12,7 +12,7 @@ Operations:
 import time
 from dataclasses import dataclass
 
-from connectors.capabilities import USABLE
+from .connectors.capabilities import USABLE
 
 READ_ONLY_OPS = ("view",)
 

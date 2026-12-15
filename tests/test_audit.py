@@ -1,7 +1,7 @@
 import os, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from audit import AuditLog  # noqa: E402
+from meshpilot.audit import AuditLog  # noqa: E402
 
 
 class AuditTest(unittest.TestCase):

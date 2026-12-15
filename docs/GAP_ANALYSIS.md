@@ -12,25 +12,25 @@ Mesh Pilot started as a single-machine console (Pi Monitor) and still behaves li
 
 | # | Requirement | Status | Evidence | Gap and risk |
 |---|---|---|---|---|
-| 1 | Discovery separate from authorization | unsafe | `connectors/base.py`: `controllable = owned and online`; `app.py` `machines_probe` gates on `m.owned` | One boolean mixes who discovered the machine, who owns it and whether it may be controlled. Ownership comes straight from Tailscale and is the only check. |
-| 2 | Capability model (state, evidence, expiry) | missing | `connectors/__init__.py` `probe()` returns `{name: bool}` | A TCP connect is the only signal. No distinction between detected, available, authenticated and authorized. Results are not stored or expired. |
+| 1 | Discovery separate from authorization | unsafe | `meshpilot/connectors/base.py`: `controllable = owned and online`; `meshpilot/app.py` `machines_probe` gates on `m.owned` | One boolean mixes who discovered the machine, who owns it and whether it may be controlled. Ownership comes straight from Tailscale and is the only check. |
+| 2 | Capability model (state, evidence, expiry) | missing | `meshpilot/connectors/__init__.py` `probe()` returns `{name: bool}` | A TCP connect is the only signal. No distinction between detected, available, authenticated and authorized. Results are not stored or expired. |
 | 3 | Canonical resource model | partial | `Machine` dataclass | Fields exist, but the model is shaped like a Tailscale node: no resource kind, no relationships, no source-specific IDs, no provenance. |
 | 4 | More than one discovery provider, with reconciliation | partial | `PROVIDERS` list, `Provider` base class | The interface exists and has one implementation. Nothing reconciles duplicates, and `id` is the Tailscale node ID. |
 | 5 | Provider failures do not corrupt inventory | partial | `Provider.discover` contract, `errors` returned with the list | Failures are reported and not raised. The inventory is only a five second in-memory cache, so there is nothing to corrupt, but there is also no "not seen" or "removed" state. |
-| 6 | Server-side authorization for every sensitive operation | partial | `api` decorator in `app.py` | Every route requires a signed-in session, which is real server-side checking. There is no per-operation or per-resource permission, and no read-only role. |
+| 6 | Server-side authorization for every sensitive operation | partial | `api` decorator in `meshpilot/app.py` | Every route requires a signed-in session, which is real server-side checking. There is no per-operation or per-resource permission, and no read-only role. |
 | 7 | Multiple users, OIDC, MFA | missing | one `password_hash` in `config.json` | Single shared admin password. |
 | 8 | Session management and revocation | unsafe | Flask signed cookie, `PERMANENT_SESSION_LIFETIME` 12 hours, `logout` only clears the cookie | A stolen cookie stays valid until it expires and cannot be revoked. `SESSION_COOKIE_SECURE` is not set, and the app is served over both HTTP and HTTPS. |
-| 9 | Login throttling | partial | `_fails` dict in `app.py` | In memory, so it resets on restart. Keyed on `request.remote_addr`, which is the same address for everyone behind the Tailscale proxy, so one attacker could lock everyone out. |
+| 9 | Login throttling | partial | `_fails` dict in `meshpilot/app.py` | In memory, so it resets on restart. Keyed on `request.remote_addr`, which is the same address for everyone behind the Tailscale proxy, so one attacker could lock everyone out. |
 | 10 | CSRF protection | implemented | `api` decorator requires `X-Requested-With: MeshPilot` on POST, cookie is `SameSite=Strict` | Adequate for the current API. State-changing GET routes would break it, and none exist. |
-| 11 | Credential vault: encryption and format | implemented | `credvault.py`, `tests/test_vault.py` | AES-256-GCM, versioned format, migrations, private key file. Tested. |
-| 12 | Vault: key management, scoping, rotation | partial | `credvault.py` | No key rotation, no per-resource or per-purpose scoping, no backup guidance. The key sits next to the vault, so a compromised host exposes both. This must be stated in `SECURITY.md`. |
+| 11 | Credential vault: encryption and format | implemented | `meshpilot/credvault.py`, `tests/test_vault.py` | AES-256-GCM, versioned format, migrations, private key file. Tested. |
+| 12 | Vault: key management, scoping, rotation | partial | `meshpilot/credvault.py` | No key rotation, no per-resource or per-purpose scoping, no backup guidance. The key sits next to the vault, so a compromised host exposes both. This must be stated in `SECURITY.md`. |
 | 13 | Vault is used by the application | missing | no route or connector calls `Vault` | The vault exists but nothing stores or uses credentials yet. |
-| 14 | Secrets never in logs or ordinary APIs | implemented | `audit.py` records only whitelisted fields | Good design. Needs a regression test once credentials flow through the app. |
-| 15 | Audit log content | partial | `audit_requests` in `app.py`, `audit.py` | Records actor IP, action, outcome. Missing: effective identity, target resource, authorization decision, correlation or operation ID. Only POST routes and one GET are audited. |
-| 16 | Audit integrity | partial | `audit.py` hash chain and `verify()`, `tests/test_audit.py` | Detects edits, but someone with file access can rewrite and re-chain it. Described as tamper-evident in the docs, which is accurate. No remote forwarding or signed checkpoints. |
+| 14 | Secrets never in logs or ordinary APIs | implemented | `meshpilot/audit.py` records only whitelisted fields | Good design. Needs a regression test once credentials flow through the app. |
+| 15 | Audit log content | partial | `audit_requests` in `meshpilot/app.py`, `meshpilot/audit.py` | Records actor IP, action, outcome. Missing: effective identity, target resource, authorization decision, correlation or operation ID. Only POST routes and one GET are audited. |
+| 16 | Audit integrity | partial | `meshpilot/audit.py` hash chain and `verify()`, `tests/test_audit.py` | Detects edits, but someone with file access can rewrite and re-chain it. Described as tamper-evident in the docs, which is accurate. No remote forwarding or signed checkpoints. |
 | 17 | Operations and jobs with cancellation | missing | `power()` spawns `sh -c "sleep 2; sudo ..."`; apt work runs in a thread | No operation ID, no status, no cancellation, no timeout, no result record. |
 | 18 | Approval for destructive actions | missing | `power`, `fs/delete`, `processes/kill` | Single click, no confirmation step in the API. |
-| 19 | Protocol logic out of API routes | unsafe | `app.py` holds file, process, service, apt, power and VNC proxy code (about 890 lines) | Everything lives in one module. Hard to test and to apply authorization uniformly. |
+| 19 | Protocol logic out of API routes | unsafe | `meshpilot/app.py` holds file, process, service, apt, power and VNC proxy code (about 890 lines) | Everything lives in one module. Hard to test and to apply authorization uniformly. |
 | 20 | Remote operations on other machines | missing | all `/api/*` routes except `machines` act on the local host | The console manages only the machine it runs on. The multi-machine goal is not implemented. |
 | 21 | Agent identity, enrollment, revocation, signed updates | partial | `agent/` (PR #11) | The agent checks a shared token (stored as a SHA-256). No per-device identity, no revocation, no mutual authentication, no signed updates. It is a prototype. |
 | 22 | Agent does not duplicate SSH | not applicable yet | `agent/` serves a screen only | Screen sharing is something SSH does not provide. Scope is fine for now. |
@@ -53,4 +53,4 @@ Mesh Pilot started as a single-machine console (Pi Monitor) and still behaves li
 2. Session hardening: server-side session store with revocation, `Secure` cookie, throttle keyed correctly.
 3. Operation records with IDs, carried through the audit log.
 4. Agent enrollment with per-device identity and revocation, then the Linux screen backend.
-5. Break `app.py` into modules as each area is touched, not in one large rewrite.
+5. Break `meshpilot/app.py` into modules as each area is touched, not in one large rewrite.

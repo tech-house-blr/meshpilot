@@ -5,6 +5,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ## [Unreleased]
 
 ### Changed
+- The folder layout is tidier. The server code, templates and static files now live in the `meshpilot/` package, `set_password.py` and the UI audit script moved to `scripts/`, and your config, databases and audit log default to `data/`. Breaking: start the server with `python -m meshpilot` (not `python app.py`), run `python scripts/set_password.py`, and move your existing `config.json`, `audit.log`, `sessions.db` and `metrics.db` into `data/` (or set `MESHPILOT_STATE_DIR` to the old folder). A service unit that ran `import app` must now run `from meshpilot.app import app`.
 - Logins are now sessions kept on the server (`sessions.db`, next to `metrics.db`). The cookie holds only a random token, and the server stores only its hash. A session ends at logout, after 2 hours without activity, or 12 hours after sign-in, whichever comes first. Set `session_idle_seconds` and `session_max_seconds` in `config.json` to change this. Everyone is signed out once when you update. Setting a password with `set_password.py` also signs everyone out.
 - The session cookie gets the `Secure` flag when the browser reached Mesh Pilot over HTTPS, directly or through a proxy on the same machine such as `tailscale serve`. Plain HTTP still works.
 - Runtime state can live elsewhere: set `MESHPILOT_STATE_DIR` to move `config.json`, `audit.log`, `sessions.db` and `metrics.db`. The default is the code folder, as before.
