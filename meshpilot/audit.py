@@ -7,6 +7,7 @@ Only whitelisted detail fields are ever recorded; secrets never reach the log.
 import hashlib, json, os, threading, time
 
 GENESIS = "0" * 64
+CTX_KEYS = ("op", "operation", "actor", "resource", "decision", "ms")
 DETAIL_KEYS = ("action", "unit", "pid", "signal", "path", "src", "dst", "name", "id", "paths", "items", "to")
 
 
@@ -25,9 +26,14 @@ class AuditLog:
                         last = line.rstrip(b"\n")
         return hashlib.sha256(last).hexdigest() if last else GENESIS
 
-    def record(self, event, ip=None, outcome="ok", **detail):
+    def record(self, event, ip=None, outcome="ok", ctx=None, **detail):
+        """ctx carries the operation record: op (operation id), operation, actor, resource, decision, ms.
+        It is optional, so entries written before 0.4.0 stay valid and verify unchanged."""
         entry = {"ts": round(time.time(), 3), "event": event, "ip": ip, "outcome": outcome,
                  "detail": {k: v for k, v in detail.items() if k in DETAIL_KEYS and v is not None}, "prev": None}
+        for k, v in (ctx or {}).items():
+            if k in CTX_KEYS and v is not None:
+                entry[k] = v
         with self._lock:
             entry["prev"] = self._last
             line = json.dumps(entry, sort_keys=True, separators=(",", ":"))

@@ -62,7 +62,7 @@ class RoleRules(unittest.TestCase):
 class RouteEnforcement(unittest.TestCase):
     def setUp(self):
         meshapp.sessions.revoke_all()
-        meshapp._fails.clear()
+        meshapp.throttle.clear()
         self.c = meshapp.app.test_client()
         self.c.post("/login", data={"password": "correct horse"})
         self.orig = meshapp.ACTOR

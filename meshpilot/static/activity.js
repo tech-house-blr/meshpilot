@@ -12,12 +12,12 @@ P.activity = () => {
   const when = t => t ? new Date(t * 1000).toLocaleString() : '';
   const det = d => Object.entries(d || {}).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`).join(' · ');
   const draw = () => {
-    const q = filt.toLowerCase(), list = rows.filter(e => !q || (e.event + e.ip + e.outcome + det(e.detail)).toLowerCase().includes(q));
+    const q = filt.toLowerCase(), list = rows.filter(e => !q || (e.event + e.ip + e.outcome + (e.operation || '') + (e.op || '') + det(e.detail)).toLowerCase().includes(q));
     $('#as').textContent = `${rows.length} recent entr${rows.length == 1 ? 'y' : 'ies'}`;
     $('#cn').hidden = !chain || chain.ok;
     if (chain && !chain.ok) $('#cn').textContent = `The log chain is broken at line ${chain.broken_at}. An entry was edited or removed.`;
-    $('#ab').innerHTML = !list.length ? '<div class="empty">No activity yet.</div>' : `<div class="tw"><table class="stack"><thead><tr><th>Time</th><th>Event</th><th>Result</th><th>From</th><th>Detail</th></tr></thead><tbody>${list.map(e =>
-      `<tr><td class="muted" data-l="Time">${esc(when(e.ts))}</td><td data-l="Event"><strong>${esc(e.event)}</strong></td><td data-l="Result">${chip(e.outcome, e.outcome == 'ok' ? 'ok' : '')}</td><td class="m muted" data-l="From">${esc(e.ip || '')}</td><td class="muted" data-l="Detail">${esc(det(e.detail))}</td></tr>`).join('')}</tbody></table></div>`;
+    $('#ab').innerHTML = !list.length ? '<div class="empty">No activity yet.</div>' : `<div class="tw"><table class="stack"><thead><tr><th>Time</th><th>Event</th><th>Result</th><th>Operation</th><th>From</th><th>Detail</th></tr></thead><tbody>${list.map(e =>
+      `<tr><td class="muted" data-l="Time">${esc(when(e.ts))}</td><td data-l="Event"><strong>${esc(e.event)}</strong></td><td data-l="Result">${chip(e.outcome, e.outcome == 'ok' ? 'ok' : '')}</td><td class="muted" data-l="Operation" title="${esc((e.op || '') + (e.resource ? ' on ' + e.resource : '') + (e.decision ? ' · ' + e.decision : '') + (e.ms != null ? ' · ' + e.ms + ' ms' : ''))}">${esc(e.operation || '')}${e.decision && e.decision != 'ok' ? ' ' + chip(e.decision) : ''}</td><td class="m muted" data-l="From">${esc(e.ip || '')}</td><td class="muted" data-l="Detail">${esc(det(e.detail))}</td></tr>`).join('')}</tbody></table></div>`;
   };
   const ago = t => { const s = Math.max(0, Date.now() / 1000 - t); return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + ' min ago' : s < 86400 ? Math.floor(s / 3600) + ' h ago' : Math.floor(s / 86400) + ' d ago' };
   const drawSessions = r => {
