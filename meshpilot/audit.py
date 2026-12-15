@@ -8,7 +8,7 @@ import hashlib, json, os, threading, time
 
 GENESIS = "0" * 64
 CTX_KEYS = ("op", "operation", "actor", "resource", "decision", "ms")
-DETAIL_KEYS = ("action", "unit", "pid", "signal", "path", "src", "dst", "name", "id", "paths", "items", "to")
+DETAIL_KEYS = ("action", "unit", "pid", "signal", "path", "src", "dst", "name", "id", "grant", "paths", "items", "to")
 
 
 class AuditLog:
