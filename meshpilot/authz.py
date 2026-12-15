@@ -16,6 +16,31 @@ from .connectors.capabilities import USABLE
 
 READ_ONLY_OPS = ("view",)
 
+# Every route that does something declares one of these names. The risk class decides which roles may call
+# it: a viewer gets only "read"; an admin gets everything. Operations that act on another machine
+# (scope "machine") are additionally checked by decide() with that machine and its capability.
+#   read       harmless to look at (dashboard numbers, lists of services and updates)
+#   sensitive  reveals data that should stay private (files, logs, accounts, the audit log, sessions)
+#   write      changes something and can be undone
+#   destructive  deletes, stops or powers off something
+#   control    drives a screen or input device
+OPERATIONS = {
+    "stats.view": ("read", "host"), "history.view": ("read", "host"), "processes.view": ("read", "host"),
+    "storage.view": ("read", "host"), "network.view": ("read", "host"), "services.view": ("read", "host"),
+    "updates.view": ("read", "host"), "fs.places": ("read", "host"), "desktop.status": ("read", "host"),
+    "machines.view": ("read", "machine"),
+    "users.view": ("sensitive", "host"), "logs.view": ("sensitive", "host"), "audit.view": ("sensitive", "host"),
+    "sessions.view": ("sensitive", "host"), "fs.list": ("sensitive", "host"), "fs.read": ("sensitive", "host"),
+    "fs.download": ("sensitive", "host"),
+    "updates.run": ("write", "host"), "sessions.revoke": ("write", "host"), "fs.mkdir": ("write", "host"),
+    "fs.rename": ("write", "host"), "fs.paste": ("write", "host"), "fs.upload": ("write", "host"),
+    "fs.restore": ("write", "host"), "machines.scan": ("write", "machine"),
+    "fs.delete": ("destructive", "host"), "processes.kill": ("destructive", "host"),
+    "services.control": ("destructive", "host"), "power.control": ("destructive", "host"),
+    "desktop.connect": ("control", "host"),
+}
+ROLE_ALLOWS = {"viewer": ("read",), "admin": ("read", "sensitive", "write", "destructive", "control")}
+
 
 @dataclass(frozen=True)
 class Actor:
@@ -62,4 +87,14 @@ def decide(actor, machine, operation, capability=None, now=None):
             return _deny("capability_stale", "The last scan is out of date. Scan again.", 409)
         if capability.state not in USABLE:
             return _deny("capability_" + capability.state, "%s is %s on this machine." % (capability.protocol.upper(), capability.state), 409)
+    return Decision(True)
+
+
+def decide_operation(actor, operation):
+    """Role check for a declared operation. Machine rules for scope "machine" operations stay in decide()."""
+    if operation not in OPERATIONS:
+        return _deny("unknown_operation", "Unknown operation.", 400)
+    risk = OPERATIONS[operation][0]
+    if actor is None or risk not in ROLE_ALLOWS.get(actor.role, ()):
+        return _deny("role_" + risk, "This account is not allowed to do that (%s)." % operation, 403)
     return Decision(True)
