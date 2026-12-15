@@ -104,15 +104,31 @@ def disks():
     return out
 
 
-def api(f):
-    @wraps(f)
-    def w(*a, **k):
-        if not authed():
-            return jsonify(error="auth"), 401
-        if request.method == "POST" and request.headers.get("X-Requested-With") != "MeshPilot":
-            return jsonify(error="bad request"), 400
-        return f(*a, **k)
-    return w
+ACTOR = authz.Actor("admin", "admin")   # one admin account today; every check below already takes an actor
+
+
+def api(operation):
+    """Guard an /api route. Every route must name the operation it performs (see authz.OPERATIONS).
+    The server checks, in order: signed in (401), the CSRF header on POST (400), and whether the actor's
+    role may perform that operation (403). Machine-level rules run inside the route with authz.decide()."""
+    if operation not in authz.OPERATIONS:
+        raise ValueError("unknown operation %r" % (operation,))
+
+    def deco(f):
+        @wraps(f)
+        def w(*a, **k):
+            if not authed():
+                return jsonify(error="auth"), 401
+            if request.method == "POST" and request.headers.get("X-Requested-With") != "MeshPilot":
+                return jsonify(error="bad request"), 400
+            dec = authz.decide_operation(ACTOR, operation)
+            if not dec.allowed:
+                return jsonify(error=dec.reason, code=dec.code), dec.status
+            g.operation = operation
+            return f(*a, **k)
+        w._operation = operation
+        return w
+    return deco
 
 
 # ---------- audit ----------
@@ -138,13 +154,13 @@ def audit_requests(resp):
 
 
 @app.route("/api/sessions")
-@api
+@api("sessions.view")
 def sessions_list():
     return jsonify(sessions=sessions.listing(session.get("sid")), idle=sessions.idle, maximum=sessions.maximum)
 
 
 @app.route("/api/sessions/revoke", methods=["POST"])
-@api
+@api("sessions.revoke")
 def sessions_revoke():
     ref = str((request.get_json(silent=True) or {}).get("id", ""))
     n = sessions.revoke_ref(ref)
@@ -152,13 +168,13 @@ def sessions_revoke():
 
 
 @app.route("/api/sessions/revoke-others", methods=["POST"])
-@api
+@api("sessions.revoke")
 def sessions_revoke_others():
     return jsonify(ok=True, revoked=sessions.revoke_others(session["sid"]))
 
 
 @app.route("/api/audit")
-@api
+@api("audit.view")
 def audit_view():
     ok, n, bad = audit.verify()
     return jsonify(entries=audit.tail(300), chain=dict(ok=ok, checked=n, broken_at=bad))
@@ -254,7 +270,7 @@ threading.Thread(target=sampler, daemon=True).start()
 
 
 @app.route("/api/history")
-@api
+@api("history.view")
 def history():
     rng = request.args.get("range", "30m")
     span = RANGES.get(rng, 1800)
@@ -271,7 +287,7 @@ def history():
 
 # ---------- dashboard ----------
 @app.route("/api/stats")
-@api
+@api("stats.view")
 def stats():
     now = time.time()
     c = psutil.net_io_counters()
@@ -295,7 +311,7 @@ def stats():
 
 
 @app.route("/api/processes")
-@api
+@api("processes.view")
 def processes():
     procs = []
     for p in psutil.process_iter(["pid", "ppid", "name", "username", "cpu_percent", "memory_percent", "status", "cmdline"]):
@@ -308,7 +324,7 @@ def processes():
 
 
 @app.route("/api/processes/kill", methods=["POST"])
-@api
+@api("processes.kill")
 def kill():
     d = request.get_json(force=True)
     try:
@@ -324,7 +340,7 @@ def kill():
 
 # ---------- storage / network / users ----------
 @app.route("/api/storage")
-@api
+@api("storage.view")
 def storage():
     try:
         devs = json.loads(sh(["lsblk", "-J", "-b", "-o", "NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL,TRAN,LABEL"]))["blockdevices"]
@@ -335,7 +351,7 @@ def storage():
 
 
 @app.route("/api/network")
-@api
+@api("network.view")
 def network():
     stats_ = psutil.net_if_stats()
     io = psutil.net_io_counters(pernic=True)
@@ -353,7 +369,7 @@ def network():
 
 
 @app.route("/api/users")
-@api
+@api("users.view")
 def users():
     allu = []
     for line in open("/etc/passwd"):
@@ -427,14 +443,14 @@ def _last_refresh():
 
 
 @app.route("/api/updates")
-@api
+@api("updates.view")
 def updates_list():
     pk = _pkgs()
     return jsonify(packages=pk, last_refresh=_last_refresh(), reboot_required=os.path.exists("/var/run/reboot-required"))
 
 
 @app.route("/api/updates/status")
-@api
+@api("updates.view")
 def updates_status():
     """Cheap job poll. The log is returned incrementally from the byte offset 'since'."""
     try:
@@ -451,7 +467,7 @@ def updates_status():
 
 
 @app.route("/api/updates/run", methods=["POST"])
-@api
+@api("updates.run")
 def updates_run():
     action = (request.get_json(force=True) or {}).get("action")
     if action not in ("refresh", "upgrade"):
@@ -467,7 +483,7 @@ def updates_run():
 
 # ---------- services ----------
 @app.route("/api/services")
-@api
+@api("services.view")
 def services():
     out = sh(["systemctl", "list-units", "--type=service", "--all", "--no-legend", "--plain", "--no-pager"], 20) or ""
     files = sh(["systemctl", "list-unit-files", "--type=service", "--no-legend", "--plain", "--no-pager"], 20) or ""
@@ -483,7 +499,7 @@ def services():
 
 
 @app.route("/api/services/action", methods=["POST"])
-@api
+@api("services.control")
 def service_action():
     d = request.get_json(force=True)
     unit, act = d.get("unit", ""), d.get("action")
@@ -496,7 +512,7 @@ def service_action():
 
 # ---------- logs ----------
 @app.route("/api/logs")
-@api
+@api("logs.view")
 def logs():
     n = min(max(int(request.args.get("n", 200)), 10), 2000)
     cmd = ["journalctl", "--no-pager", "-o", "short-iso", "-n", str(n)]
@@ -515,7 +531,7 @@ def logs():
 
 # ---------- power ----------
 @app.route("/api/power", methods=["POST"])
-@api
+@api("power.control")
 def power():
     act = (request.get_json(force=True) or {}).get("action")
     if act not in ("reboot", "poweroff"):
@@ -579,7 +595,7 @@ def ent(dirp, name):
 
 
 @app.route("/api/fs/list")
-@api
+@api("fs.list")
 def fs_list():
     p = fpath(request.args.get("path"))
     if not os.path.isdir(p):
@@ -597,7 +613,7 @@ def fs_list():
 
 
 @app.route("/api/fs/read")
-@api
+@api("fs.read")
 def fs_read():
     p = fpath(request.args.get("path"))
     if not os.path.isfile(p):
@@ -616,7 +632,7 @@ def fs_read():
 
 
 @app.route("/api/fs/download")
-@api
+@api("fs.download")
 def fs_download():
     p = fpath(request.args.get("path"))
     if not os.path.isfile(p) or secret(p):
@@ -633,7 +649,7 @@ def bad_name(n):
 
 
 @app.route("/api/fs/mkdir", methods=["POST"])
-@api
+@api("fs.mkdir")
 def fs_mkdir():
     d = request.get_json(silent=True) or {}
     p = fpath(d.get("path")); n = (d.get("name") or "").strip()
@@ -647,7 +663,7 @@ def fs_mkdir():
 
 
 @app.route("/api/fs/rename", methods=["POST"])
-@api
+@api("fs.rename")
 def fs_rename():
     d = request.get_json(silent=True) or {}
     p = fpath(d.get("path")); n = (d.get("name") or "").strip()
@@ -683,7 +699,7 @@ def purge_trash():
 
 
 @app.route("/api/fs/delete", methods=["POST"])
-@api
+@api("fs.delete")
 def fs_delete():
     d = request.get_json(silent=True) or {}
     p = fpath(d.get("path"))
@@ -712,7 +728,7 @@ def fs_delete():
 
 
 @app.route("/api/fs/restore", methods=["POST"])
-@api
+@api("fs.restore")
 def fs_restore():
     d = request.get_json(silent=True) or {}
     tid = str(d.get("id") or "")
@@ -736,7 +752,7 @@ def fs_restore():
 
 
 @app.route("/api/fs/places")
-@api
+@api("fs.places")
 def fs_places():
     out = [dict(name="Home", path=HOME, kind="home"), dict(name="Root", path="/", kind="root")]
     for n, p in (("Logs", "/var/log"), ("Config", "/etc"), ("Temp", "/tmp"), ("Optional software", "/opt"), ("Server data", "/srv")):
@@ -767,7 +783,7 @@ def unique_target(dst):
 
 
 @app.route("/api/fs/paste", methods=["POST"])
-@api
+@api("fs.paste")
 def fs_paste():
     d = request.get_json(silent=True) or {}
     op = d.get("op"); items = d.get("items") or []; dest = fpath(d.get("dest"))
@@ -807,7 +823,7 @@ def fs_paste():
 
 
 @app.route("/api/fs/upload", methods=["POST"])
-@api
+@api("fs.upload")
 def fs_upload():
     p = fpath(request.form.get("path"))
     if not os.path.isdir(p):
@@ -839,7 +855,7 @@ sock = Sock(app)
 
 
 @app.route("/api/desktop/status")
-@api
+@api("desktop.status")
 def desktop_status():
     try:
         socket.create_connection(("127.0.0.1", 5900), timeout=1).close()
@@ -848,10 +864,22 @@ def desktop_status():
         return jsonify(up=False)
 
 
+def _ws_operation(operation):
+    def deco(f):
+        @wraps(f)
+        def w(ws, *a, **k):
+            if not authed() or not authz.decide_operation(ACTOR, operation).allowed:
+                return
+            g.operation = operation
+            return f(ws, *a, **k)
+        w._operation = operation
+        return w
+    return deco
+
+
 @sock.route("/ws/desktop")
+@_ws_operation("desktop.connect")
 def desktop_ws(ws):
-    if not authed():
-        return
     origin = request.headers.get("Origin", "")
     if origin and urlparse(origin).netloc != request.host:
         return
@@ -920,9 +948,6 @@ def favicon():
 
 # ---------- machines (mesh discovery) ----------
 connectors.configure(STATE)
-ACTOR = authz.Actor("admin", "admin")   # one admin account today; the check below already takes an actor
-
-
 def _caps_for(m):
     out = []
     for c in connectors.capabilities.cached(m.id):
@@ -933,7 +958,7 @@ def _caps_for(m):
 
 
 @app.route("/api/machines")
-@api
+@api("machines.view")
 def machines_list():
     ms, errs = connectors.machines(force=request.args.get("force") == "1")
     return jsonify(machines=[dict(m.public(), capabilities=_caps_for(m), can_scan=authz.decide(ACTOR, m, "scan").allowed)
@@ -941,7 +966,7 @@ def machines_list():
 
 
 @app.route("/api/machines/probe", methods=["POST"])
-@api
+@api("machines.scan")
 def machines_probe():
     m = connectors.find((request.get_json(force=True) or {}).get("id"))
     dec = authz.decide(ACTOR, m, "scan")
