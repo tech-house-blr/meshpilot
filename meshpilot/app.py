@@ -899,9 +899,9 @@ def manifest():
     return jsonify(
         name="Mesh Pilot", short_name="Mesh Pilot", start_url="/", scope="/", display="standalone",
         background_color="#1c1f24", theme_color="#1c1f24", description="Admin console for your machines.",
-        icons=[dict(src="/static/icons/icon-192.png", sizes="192x192", type="image/png"),
-               dict(src="/static/icons/icon-512.png", sizes="512x512", type="image/png"),
-               dict(src="/static/icons/maskable-512.png", sizes="512x512", type="image/png", purpose="maskable")]
+        icons=[dict(src="/static/icons/icon-192.png?v=2", sizes="192x192", type="image/png"),
+               dict(src="/static/icons/icon-512.png?v=2", sizes="512x512", type="image/png"),
+               dict(src="/static/icons/maskable-512.png?v=2", sizes="512x512", type="image/png", purpose="maskable")]
     ), 200, {"Content-Type": "application/manifest+json"}
 
 
