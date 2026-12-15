@@ -919,6 +919,7 @@ def favicon():
 
 
 # ---------- machines (mesh discovery) ----------
+connectors.configure(STATE)
 ACTOR = authz.Actor("admin", "admin")   # one admin account today; the check below already takes an actor
 
 
@@ -935,7 +936,8 @@ def _caps_for(m):
 @api
 def machines_list():
     ms, errs = connectors.machines(force=request.args.get("force") == "1")
-    return jsonify(machines=[dict(m.public(), capabilities=_caps_for(m)) for m in ms], errors=errs)
+    return jsonify(machines=[dict(m.public(), capabilities=_caps_for(m), can_scan=authz.decide(ACTOR, m, "scan").allowed)
+                             for m in ms], errors=errs)
 
 
 @app.route("/api/machines/probe", methods=["POST"])
@@ -947,5 +949,5 @@ def machines_probe():
         return jsonify(error=dec.reason, code=dec.code), dec.status
     connectors.probe(m)
     caps = _caps_for(m)
-    return jsonify(capabilities=caps, ports={c["protocol"]: c["state"] in ("detected", "available", "authenticated") for c in caps})
+    return jsonify(capabilities=caps)
 

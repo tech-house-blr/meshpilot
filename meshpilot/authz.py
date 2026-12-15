@@ -47,6 +47,10 @@ def decide(actor, machine, operation, capability=None, now=None):
         return _deny("role_read_only", "This account can only view.", 403)
     if machine is None:
         return _deny("unknown_machine", "Unknown machine.", 404)
+    if machine.state == "gone":
+        return _deny("gone", "No provider reports this machine any more.", 404)
+    if machine.state == "stale":
+        return _deny("stale_inventory", "Its provider cannot be reached, so this machine's status is out of date.", 409)
     if not machine.owned:
         return _deny("foreign_machine", "This machine belongs to another account, so it is view only.", 403)
     if not machine.online:

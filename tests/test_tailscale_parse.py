@@ -20,10 +20,13 @@ class ParseTest(unittest.TestCase):
     def setUp(self):
         self.m = {x.name: x for x in parse(STATUS)}
 
-    def test_owner_decides_control(self):
-        self.assertTrue(self.m["phone"].public()["controllable"])
-        self.assertFalse(self.m["pi"].public()["controllable"])   # shared by someone else
-        self.assertFalse(self.m["win"].public()["controllable"])  # owned but offline
+    def test_ownership_and_online_are_reported_separately(self):
+        self.assertEqual((self.m["phone"].owned, self.m["phone"].online), (True, True))
+        self.assertEqual((self.m["pi"].owned, self.m["pi"].online), (False, True))    # shared by someone else
+        self.assertEqual((self.m["win"].owned, self.m["win"].online), (True, False))  # owned but offline
+
+    def test_source_identity(self):
+        self.assertEqual((self.m["pi"].provider, self.m["pi"].source_id), ("tailscale", "b"))
 
     def test_self_first_and_online_before_offline(self):
         self.assertEqual([x.name for x in parse(STATUS)][0], "atlas")
