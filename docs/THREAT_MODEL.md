@@ -36,23 +36,23 @@ For each: how it could happen, what exists today, what is planned, and the risk 
 
 ### T2. Compromised Mesh Pilot server
 - **Attack:** A bug in the server, a dependency, or the host.
-- **Today:** Everything an attacker needs is local: password hash, session key, vault key next to the vault, audit log. The agent shared token (when enrolled) would be stored encrypted, but the key is local too.
+- **Today:** Everything an attacker needs is local: password hash, session key, vault key next to the vault, audit log. The server's identity key (`server_identity.key`) is local too: whoever takes it can mint grants, but each lasts about a minute and works once, and the agent only accepts them from the server key it pinned.
 - **Planned:** Per-device agent identity that the device can refuse and revoke, short-lived grants, device-side policy limits so a stolen server key does not mean unlimited access, remote audit forwarding.
 - **Residual risk:** High. A compromised server is a compromised fleet today.
 - **Detection:** Weak. The audit log can be rewritten from the same host.
 
 ### T3. Compromised managed device
 - **Attack:** Malware on a machine that runs the agent.
-- **Today:** The agent only serves a screen to a caller with the token. It does not reach the server.
+- **Today:** The agent only serves a screen to a caller holding a grant signed by the server it enrolled with, for this device, unexpired and unused. It does not reach the server.
 - **Planned:** Agent connections are initiated from the server side with a per-device credential, so one device cannot learn credentials for others. Device credentials are never reused across machines.
 - **Residual risk:** Medium. A compromised device can show a false screen to the admin.
 - **Detection:** None yet.
 
 ### T4. Malicious peer on the network
 - **Attack:** Another tailnet member, or someone on the local network, connects to the server or an agent directly.
-- **Today:** The server listens on loopback by default (0.3.0 change) and is reached through `tailscale serve`. The agent requires a token before sending anything. Other people's machines are shown view only.
+- **Today:** The server listens on loopback by default (0.3.0 change) and is reached through `tailscale serve`. The agent requires a valid signed grant before sending anything. Other people's machines are shown view only.
 - **Planned:** Agents listen only on the Tailscale address. Mutual authentication between server and agent.
-- **Residual risk:** Medium. The shared agent token is a bearer credential, and anyone on the path who obtains it can connect.
+- **Residual risk:** Low to medium. A grant is a bearer credential, but it is bound to one device, lasts at most two minutes and works once. Used-grant memory is in RAM, so a restarted agent could accept a captured grant again until it expires. Agents still listen on whatever address they are given.
 - **Detection:** The agent logs every rejected connection to its own log only.
 
 ### T5. Stolen credentials from the vault

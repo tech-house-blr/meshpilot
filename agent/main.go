@@ -12,15 +12,16 @@ import (
 	"time"
 )
 
-func serveConn(conn net.Conn, tokenHash string, c Capturer, i Injector, name string) {
+func serveConn(conn net.Conn, load func() (*Identity, error), replay *Replay, c Capturer, i Injector, name string) {
 	defer conn.Close()
 	r := bufio.NewReader(conn)
-	if err := checkPreamble(r, conn, tokenHash, 5*time.Second, func(t time.Time) { conn.SetDeadline(t) }); err != nil {
+	claims, err := checkPreamble(r, conn, load, replay, 5*time.Second, func(t time.Time) { conn.SetDeadline(t) })
+	if err != nil {
 		log.Printf("%s: rejected: %v", conn.RemoteAddr(), err)
 		return
 	}
-	log.Printf("%s: connected", conn.RemoteAddr())
-	err := newSession(conn, r, c, i, name).serve()
+	log.Printf("%s: connected for %s (grant %s)", conn.RemoteAddr(), claims.Sub, claims.JTI)
+	err = newSession(conn, r, c, i, name).serve()
 	log.Printf("%s: closed: %v", conn.RemoteAddr(), err)
 }
 
@@ -44,17 +45,33 @@ func enrolCommand(args []string) {
 		id.Device, fingerprint(id.serverKey()), identityPath(*state))
 }
 
+func unenrolCommand(args []string) {
+	fs := flag.NewFlagSet("unenrol", flag.ExitOnError)
+	state := fs.String("state", defaultStateDir(), "folder holding the agent's identity")
+	fs.Parse(args)
+	if err := os.Remove(identityPath(*state)); err != nil {
+		log.Fatalf("nothing to remove: %v", err)
+	}
+	fmt.Println("Identity removed. This agent now refuses every connection until it is enrolled again.")
+}
+
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "enrol" {
-		enrolCommand(os.Args[2:])
-		return
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "enrol":
+			enrolCommand(os.Args[2:])
+			return
+		case "unenrol":
+			unenrolCommand(os.Args[2:])
+			return
+		}
 	}
 	listen := flag.String("listen", "127.0.0.1:5901", "address to listen on (use the Tailscale address in production)")
-	hash := flag.String("token-hash", os.Getenv("MESHPILOT_AGENT_TOKEN_HASH"), "SHA-256 hex of the access token")
+	state := flag.String("state", defaultStateDir(), "folder holding the agent's identity (see: meshpilot-agent enrol)")
 	demo := flag.Bool("demo", false, "serve a synthetic screen and log input instead of using the real desktop")
 	flag.Parse()
-	if len(*hash) != 64 {
-		log.Fatal("a 64-character --token-hash (or MESHPILOT_AGENT_TOKEN_HASH) is required")
+	if _, err := loadIdentity(*state); err != nil {
+		log.Fatalf("this agent is not enrolled (%v). Run: meshpilot-agent enrol --server URL --code CODE", err)
 	}
 	if !*demo {
 		log.Fatal("no screen backend for this platform yet; use --demo")
@@ -62,6 +79,8 @@ func main() {
 	host, _ := os.Hostname()
 	name := "Mesh Pilot agent on " + strings.TrimSpace(host)
 	var in Injector = &logInput{}
+	load := func() (*Identity, error) { return loadIdentity(*state) }
+	replay := NewReplay()
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
 		log.Fatal(err)
@@ -72,7 +91,7 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		go serveConn(conn, strings.ToLower(*hash), &testScreen{W: 640, H: 360}, in, name)
+		go serveConn(conn, load, replay, &testScreen{W: 640, H: 360}, in, name)
 	}
 }
 

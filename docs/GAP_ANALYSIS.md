@@ -32,7 +32,7 @@ Mesh Pilot started as a single-machine console (Pi Monitor) and still behaves li
 | 18 | Approval for destructive actions | missing | `power`, `fs/delete`, `processes/kill` | Single click, no confirmation step in the API. |
 | 19 | Protocol logic out of API routes | unsafe | `meshpilot/app.py` holds file, process, service, apt, power and VNC proxy code (about 890 lines) | Everything lives in one module. Hard to test and to apply authorization uniformly. |
 | 20 | Remote operations on other machines | missing | all `/api/*` routes except `machines` act on the local host | The console manages only the machine it runs on. The multi-machine goal is not implemented. |
-| 21 | Agent identity, enrollment, revocation, signed updates | partial | `meshpilot/devices.py`, `agent/identity.go`, `tests/test_devices.py` | Enrolment with one-time codes, per-device Ed25519 identity, a pinned server key and revocation are implemented. Still open: the agent does not yet require a server-signed grant (it still checks the shared token), no device-side policy, no signed updates. |
+| 21 | Agent identity, enrollment, revocation, signed updates | partial | `meshpilot/devices.py`, `agent/identity.go`, `agent/grant.go`, `tests/test_devices.py` | Enrolment with one-time codes, per-device Ed25519 identity, a pinned server key, revocation and server-signed single-use grants (device-bound, 60 s, at most 120 s accepted) are implemented. The shared token is gone. Still open: signed updates, device-side policy, and the server does not yet issue grants through a route (next PR). |
 | 22 | Agent does not duplicate SSH | not applicable yet | `agent/` serves a screen only | Screen sharing is something SSH does not provide. Scope is fine for now. |
 | 23 | Plugin isolation | not applicable yet | none | No plugin system exists. The roadmap's plugin API must follow the isolation rules in the brief. |
 | 24 | Threat model | partial | `docs/THREAT_MODEL.md` | First version written, not yet reviewed. |
@@ -45,7 +45,7 @@ Mesh Pilot started as a single-machine console (Pi Monitor) and still behaves li
 1. Items 1, 2 and 6: control decisions rest on a Tailscale ownership flag and a port probe. Fixing this is the foundation for everything else.
 2. Item 8: sessions that cannot be revoked, and no `Secure` flag on the cookie.
 3. Item 9: the throttle can be turned into a lockout of every user when running behind the proxy.
-4. Item 21: agent trust model is a shared token. Fine for a demo, not for something that can inject input into a desktop.
+4. Item 21: agent trust model. Enrolment and signed grants are done (0.5.0); signed updates and device-side policy remain.
 
 ## Proposed order
 

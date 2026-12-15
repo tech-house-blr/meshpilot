@@ -63,7 +63,7 @@ Or set `MESHPILOT_HOST` (and optionally `MESHPILOT_PORT`) to listen on another a
 
 - **Discovery.** The Tailscale connector asks the local Tailscale daemon for the list of devices, over its local socket.
 - **Agentless first.** It uses each device's own protocol (VNC, ADB, SSH) before asking for an agent.
-- **The agent.** For devices with no usable protocol, `agent/` holds the start of a small Go program that serves a screen over RFB, so the existing noVNC client works unchanged. It checks a token on every connection. It has no real screen backend yet: `--demo` serves a synthetic screen.
+- **The agent.** For devices with no usable protocol, `agent/` holds the start of a small Go program that serves a screen over RFB, so the existing noVNC client works unchanged. It enrols with a one-time code, pins the server's key, and accepts a connection only with a short-lived grant signed by that server. It has no real screen backend yet: `--demo` serves a synthetic screen.
 - **Trust.** Being on the tailnet is a fact about connectivity, not permission. Every action goes through the admin session and `authz.py`, and the audit log records it.
 
 ## Configuration

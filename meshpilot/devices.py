@@ -5,12 +5,14 @@ enrolment code that an admin creates: the agent makes its own key pair, sends on
 gets back its device ID and the server's public key to pin. Codes are stored hashed, expire after
 CODE_TTL seconds and work once. A device can be revoked at any moment, and the record stays for the audit trail.
 """
-import base64, hashlib, os, re, secrets, sqlite3, tempfile, threading, time
+import base64, hashlib, json, os, re, secrets, sqlite3, tempfile, threading, time
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 CODE_TTL = 10 * 60
+GRANT_TTL = 60
+GRANT_DOMAIN = b"meshpilot-grant-v1\n"   # must match agent/grant.go
 MAX_OPEN_CODES = 5
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"      # no 0/O/1/I
 _NAME = re.compile(r"[^\w .@:/-]")
@@ -56,6 +58,15 @@ class ServerIdentity:
 
     def sign(self, data):
         return self._key.sign(data)
+
+    def grant(self, device_id, subject, ttl=GRANT_TTL, now=None):
+        """A short-lived, single-use permission for `subject` to open the screen of `device_id`.
+        Format MPG1.<payload>.<signature>, checked by the agent against the server key it pinned."""
+        now = int(time.time() if now is None else now)
+        payload = json.dumps({"v": 1, "dev": device_id, "sub": subject, "aud": "screen", "jti": secrets.token_hex(12),
+                              "iat": now, "exp": now + int(ttl)}, separators=(",", ":")).encode()
+        b = lambda x: base64.urlsafe_b64encode(x).rstrip(b"=").decode()
+        return "MPG1." + b(payload) + "." + b(self.sign(GRANT_DOMAIN + payload))
 
 
 class DeviceStore:
