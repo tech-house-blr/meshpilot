@@ -47,6 +47,12 @@ class MachineRouteTest(unittest.TestCase):
         self.assertEqual(m["sources"][0]["provider"], "tailscale")
         self.assertNotIn("controllable", m)
 
+    def test_scan_is_offered_only_where_the_server_would_allow_it(self):
+        self.p.items = [self.obs(), self.obs(source_id="b", name="shared", addresses=["100.1.1.9"], owned=False),
+                        self.obs(source_id="c", name="asleep", addresses=["100.1.1.8"], online=False)]
+        got = {m["name"]: m["can_scan"] for m in self.list()["machines"]}
+        self.assertEqual(got, {"atlas": True, "shared": False, "asleep": False})
+
     def test_provider_failure_keeps_the_machine_as_stale_and_blocks_a_scan(self):
         self.p.items = [self.obs()]
         self.list()
