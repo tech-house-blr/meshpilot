@@ -21,6 +21,6 @@ Out of scope: issues that need an already signed-in admin acting as intended, at
 
 - Mesh Pilot can read and delete files, stop processes and services, and power off the machine it runs on, behind one admin password. Use a strong one.
 - Run it only on a private network, for example behind `tailscale serve`. It listens on loopback by default. If you set `MESHPILOT_HOST=0.0.0.0`, firewall it.
-- Keep `config.json`, `vault.key` and `audit.log` private. They are git-ignored.
+- Keep everything in `data/` (config, vault key, audit log, databases) private. It is git-ignored.
 - The audit log is hash-chained, so edits and deletions are detected, but it cannot protect you if the host itself is fully compromised. The vault key lives on the same host.
 - Devices owned by other accounts on your tailnet are view only.

@@ -6,9 +6,9 @@ import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from connectors.base import Machine  # noqa: E402
-from connectors import capabilities as caps  # noqa: E402
-import authz  # noqa: E402
+from meshpilot.connectors.base import Machine  # noqa: E402
+from meshpilot.connectors import capabilities as caps  # noqa: E402
+from meshpilot import authz  # noqa: E402
 
 
 def serve(reply=b"", read_first=False):

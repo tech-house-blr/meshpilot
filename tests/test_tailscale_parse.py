@@ -3,7 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from connectors.tailscale import parse  # noqa: E402
+from meshpilot.connectors.tailscale import parse  # noqa: E402
 
 STATUS = {
     "Self": {"ID": "s1", "UserID": 1, "DNSName": "atlas.tn.ts.net.", "OS": "linux", "TailscaleIPs": ["100.1.1.1"], "Online": True},

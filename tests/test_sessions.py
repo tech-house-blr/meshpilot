@@ -1,7 +1,7 @@
 import os, sqlite3, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from sessions import SessionStore, IDLE_SECONDS, MAX_SECONDS  # noqa: E402
+from meshpilot.sessions import SessionStore, IDLE_SECONDS, MAX_SECONDS  # noqa: E402
 
 UA = "Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0"
 

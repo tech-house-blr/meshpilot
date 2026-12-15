@@ -1,4 +1,5 @@
 # runtime state and secrets: never commit
+/data/
 config.json
 *.db
 *.db-shm

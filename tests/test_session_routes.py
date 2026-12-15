@@ -7,7 +7,7 @@ os.environ["MESHPILOT_STATE_DIR"] = _state.name
 from werkzeug.security import generate_password_hash  # noqa: E402
 json.dump({"secret_key": "test-secret", "password_hash": generate_password_hash("correct horse"),
            "session_idle_seconds": 3600}, open(os.path.join(_state.name, "config.json"), "w"))
-import app as meshapp  # noqa: E402
+from meshpilot import app as meshapp  # noqa: E402
 
 H = {"X-Requested-With": "MeshPilot"}
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Gecko/20100101 Firefox/130.0"}

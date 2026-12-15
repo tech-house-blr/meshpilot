@@ -1,8 +1,8 @@
 import json, os, stat, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import credvault  # noqa: E402
-from credvault import Vault, VaultError  # noqa: E402
+from meshpilot import credvault  # noqa: E402
+from meshpilot.credvault import Vault, VaultError  # noqa: E402
 
 
 class VaultTest(unittest.TestCase):
@@ -40,7 +40,7 @@ class VaultTest(unittest.TestCase):
             v.names()
 
     def test_access_is_audited_by_name_only(self):
-        from audit import AuditLog
+        from meshpilot.audit import AuditLog
         a = AuditLog(os.path.join(self.d.name, "audit.log"))
         v = Vault(self.p, self.k, audit=a)
         v.set("vnc:atlas", "topsecret"); v.get("vnc:atlas"); v.delete("vnc:atlas")

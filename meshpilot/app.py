@@ -2,17 +2,17 @@ import glob, json, os, platform, re, subprocess, threading, time
 from functools import wraps
 
 import psutil
-import authz
-import connectors
-from audit import AuditLog
-from sessions import SessionStore, IDLE_SECONDS, MAX_SECONDS
+from . import authz, connectors
+from .audit import AuditLog
+from .sessions import SessionStore, IDLE_SECONDS, MAX_SECONDS
 from flask import Flask, g, jsonify, render_template, send_file, request, session, redirect, url_for, abort
 from flask.sessions import SecureCookieSessionInterface
 from werkzeug.security import check_password_hash
 
-BASE = os.path.dirname(os.path.abspath(__file__))
-# Runtime state (config, audit log, sessions, metrics) lives beside the code unless MESHPILOT_STATE_DIR says otherwise.
-STATE = os.environ.get("MESHPILOT_STATE_DIR", BASE)
+BASE = os.path.dirname(os.path.abspath(__file__))   # the package: templates and static live here
+ROOT = os.path.dirname(BASE)                        # the project folder
+# Runtime state (config, audit log, sessions, metrics) lives in ./data unless MESHPILOT_STATE_DIR says otherwise.
+STATE = os.environ.get("MESHPILOT_STATE_DIR", os.path.join(ROOT, "data"))
 conf = json.load(open(os.path.join(STATE, "config.json")))
 
 app = Flask(__name__)
@@ -542,8 +542,8 @@ def protected(p):
     p = os.path.normpath(p)
     if p == "/" or p.count("/") <= 1 or p == HOME or os.path.dirname(p) == "/home":
         return True
-    b = os.path.realpath(BASE); rp = os.path.realpath(p)
-    return rp == b or b.startswith(rp + "/") or rp.startswith(b + "/venv") or rp.startswith(b + "/config.json")
+    b = os.path.realpath(ROOT); rp = os.path.realpath(p); st = os.path.realpath(STATE)
+    return rp == b or b.startswith(rp + "/") or rp.startswith(b + "/venv") or rp == st or rp.startswith(st + "/")
 
 
 def secret(p):
@@ -949,10 +949,3 @@ def machines_probe():
     caps = _caps_for(m)
     return jsonify(capabilities=caps, ports={c["protocol"]: c["state"] in ("detected", "available", "authenticated") for c in caps})
 
-
-if __name__ == "__main__":
-    app.run(
-        host=os.environ.get("MESHPILOT_HOST", "127.0.0.1"),
-        port=int(os.environ.get("MESHPILOT_PORT", "8080")),
-        threaded=True,
-    )
