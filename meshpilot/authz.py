@@ -38,7 +38,7 @@ OPERATIONS = {
     "fs.restore": ("write", "host"), "machines.scan": ("write", "machine"),
     "fs.delete": ("destructive", "host"), "processes.kill": ("destructive", "host"),
     "services.control": ("destructive", "host"), "power.control": ("destructive", "host"),
-    "desktop.connect": ("control", "host"),
+    "desktop.connect": ("control", "host"), "machines.connect": ("control", "machine"),
 }
 ROLE_ALLOWS = {"viewer": ("read",), "admin": ("read", "sensitive", "write", "destructive", "control")}
 
@@ -67,7 +67,7 @@ def _deny(code, reason, status):
 def decide(actor, machine, operation, capability=None, now=None):
     if operation == "view":
         return Decision(True)
-    if operation not in ("scan", "use"):
+    if operation not in ("scan", "use", "connect"):
         return _deny("unknown_operation", "Unknown operation.", 400)
     if actor is None or actor.role not in ("admin",):
         return _deny("role_read_only", "This account can only view.", 403)

@@ -7,6 +7,7 @@ from .audit import AuditLog
 from .sessions import SessionStore, IDLE_SECONDS, MAX_SECONDS
 from .throttle import LoginThrottle
 from .devices import DeviceStore, ServerIdentity, CODE_TTL
+from .agentlink import AgentError, open_agent, parse_addr
 from flask import Flask, g, jsonify, render_template, send_file, request, session, redirect, url_for, abort
 from flask.sessions import SecureCookieSessionInterface
 from werkzeug.security import check_password_hash
@@ -956,6 +957,8 @@ def _ws_operation(operation):
             dec = authz.decide_operation(ACTOR, operation) if authed() else None
             g.decision = dec.code if dec else "unauthenticated"
             if not dec or not dec.allowed:
+                if dec:     # signed-in but not permitted; anonymous probes are not logged, as for /api
+                    audit.record(operation, ip=client_ip(), outcome="denied", ctx=_ctx())
                 return
             return f(ws, *a, **k)
         w._operation = operation
@@ -974,6 +977,8 @@ def desktop_ws(ws):
     except OSError:
         return
     up.settimeout(None)
+    g.decision = "ok"
+    audit.record("desktop.connect", ip=client_ip(), ctx=_ctx())
     done = threading.Event()
 
     def pump():
@@ -1005,6 +1010,97 @@ def desktop_ws(ws):
         up.close()
     except Exception:
         pass
+
+
+def _pump(ws, up):
+    """Copy bytes both ways between the browser's WebSocket and a TCP socket until either side closes."""
+    done = threading.Event()
+
+    def down():
+        try:
+            while not done.is_set():
+                d = up.recv(65536)
+                if not d:
+                    break
+                ws.send(d)
+        except Exception:
+            pass
+        done.set()
+        try:
+            ws.close()
+        except Exception:
+            pass
+
+    threading.Thread(target=down, daemon=True).start()
+    try:
+        while not done.is_set():
+            d = ws.receive()
+            if d is None:
+                break
+            up.sendall(d if isinstance(d, bytes) else d.encode())
+    except Exception:
+        pass
+    done.set()
+    try:
+        up.close()
+    except Exception:
+        pass
+
+
+def machine_gate(did):
+    """May this actor open a screen on this enrolled agent? Returns (code, status, device). code 'ok' means yes.
+    The device must be active, and when the inventory knows the machine (matched by address) the usual machine
+    rules apply: not gone, not stale, owned, online."""
+    dev = devices.get(did)
+    if not dev:
+        return "unknown_device", 404, None
+    if not dev["active"]:
+        return "revoked", 403, dev
+    try:
+        host, _ = parse_addr(dev["addr"])
+    except AgentError as e:
+        return e.code, 409, dev
+    res = next((r for r in connectors.machines()[0] if host in r.addresses), None)
+    if res is not None:
+        d = authz.decide(ACTOR, res, "connect")
+        if not d.allowed:
+            return d.code, d.status, dev
+    return "ok", 200, dev
+
+
+@sock.route("/ws/machine/<did>")
+@_ws_operation("machines.connect")
+def machine_ws(ws, did):
+    """Browser <-> enrolled agent. The server authorizes, signs a one-use grant for this device and person, and
+    only then connects; the agent checks the grant against the server key it pinned."""
+    g.resource = did
+    origin = request.headers.get("Origin", "")
+    code, grant, up = "bad_origin", None, None
+    if not origin or urlparse(origin).netloc == request.host:
+        code, _, dev = machine_gate(did)
+        if code == "ok":
+            grant = identity.grant(did, ACTOR.id)
+            try:
+                up = open_agent(dev, grant)
+            except AgentError as e:
+                code = e.code
+    g.decision = code
+    if up is None:
+        audit.record("machines.connect", ip=client_ip(), outcome="error" if code in ("unreachable", "agent_refused") else "denied", ctx=_ctx())
+        return
+    devices.touch(did)
+    audit.record("machines.connect", ip=client_ip(), ctx=_ctx(), id=did, grant=_jti(grant))
+    _pump(ws, up)
+    audit.record("machines.disconnect", ip=client_ip(), ctx=_ctx(), id=did)
+
+
+def _jti(grant):
+    import base64
+    try:
+        p = grant.split(".")[1]
+        return json.loads(base64.urlsafe_b64decode(p + "=" * (-len(p) % 4)))["jti"]
+    except Exception:
+        return None
 
 
 # ---------- installable app (public: no secrets) ----------

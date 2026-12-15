@@ -10,9 +10,11 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - New operations `devices.view`, `devices.enrol` and `devices.revoke`.
 - Signed grants. Each connection to an agent starts with a grant the server signed for that device, that person and about 60 seconds (`MPG1.<payload>.<signature>`, Ed25519). The agent checks the signature against the server key it pinned, then the device, audience, version and lifetime (it refuses anything valid for more than 120 seconds, even if signed), and accepts each grant ID once. Small clock differences (30 s) are tolerated.
 - `meshpilot-agent unenrol` removes the identity; the agent reads it on every connection, so it refuses everything at once.
+- Screen connections to enrolled agents: `/ws/machine/<device id>`. The server checks the sign-in and role (`machines.connect`, a control operation), the Origin header, that the device is active, and, when the inventory knows the machine (matched by address), that it is not gone or stale, is yours and is online. It then signs a one-use grant for that device and person, connects to the agent, and only passes bytes through once the agent answers `OK`. The agent's address must be an IP literal in the loopback, tailnet or private ranges, so an enrolled device cannot make the server connect anywhere else.
+- Audit: every attempt is recorded (`machines.connect` with the device, the decision such as `revoked`, `bad_origin`, `offline` or `unreachable`, and the grant ID, which also appears in the agent's own log), and `machines.disconnect` records how long the session lasted. Denied attempts by a signed-in account are now recorded for `/ws/desktop` too, and so are its successful connections.
 
 ### Changed
-- Breaking, agent: the shared-token preamble (`MPAGENT1`, `--hash`) is gone. The agent refuses to start until it is enrolled. The server does not issue grants through a route yet, so connecting needs the next change.
+- Breaking, agent: the shared-token preamble (`MPAGENT1`, `--hash`) is gone. The agent refuses to start until it is enrolled. Connections now go through `/ws/machine/<id>`.
 
 ## [0.4.0] - 2026-12-15
 

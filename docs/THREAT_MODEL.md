@@ -52,7 +52,7 @@ For each: how it could happen, what exists today, what is planned, and the risk 
 - **Attack:** Another tailnet member, or someone on the local network, connects to the server or an agent directly.
 - **Today:** The server listens on loopback by default (0.3.0 change) and is reached through `tailscale serve`. The agent requires a valid signed grant before sending anything. Other people's machines are shown view only.
 - **Planned:** Agents listen only on the Tailscale address. Mutual authentication between server and agent.
-- **Residual risk:** Low to medium. A grant is a bearer credential, but it is bound to one device, lasts at most two minutes and works once. Used-grant memory is in RAM, so a restarted agent could accept a captured grant again until it expires. Agents still listen on whatever address they are given.
+- **Residual risk:** Low to medium. A grant is a bearer credential, but it is bound to one device, lasts at most two minutes and works once. Used-grant memory is in RAM, so a restarted agent could accept a captured grant again until it expires. Agents still listen on whatever address they are given. The server only connects to loopback, tailnet and private addresses, but it will send a grant to any port there, so a hostile enrolled device could make it probe the tailnet; the grant is useless to anyone else.
 - **Detection:** The agent logs every rejected connection to its own log only.
 
 ### T5. Stolen credentials from the vault
