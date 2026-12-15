@@ -69,16 +69,23 @@ func main() {
 	listen := flag.String("listen", "127.0.0.1:5901", "address to listen on (use the Tailscale address in production)")
 	state := flag.String("state", defaultStateDir(), "folder holding the agent's identity (see: meshpilot-agent enrol)")
 	demo := flag.Bool("demo", false, "serve a synthetic screen and log input instead of using the real desktop")
+	backend := flag.String("backend", "auto", "screen backend: auto, x11 or wayland (auto follows WAYLAND_DISPLAY, then DISPLAY)")
+	display := flag.String("display", "", "X display or Wayland socket to use instead of $DISPLAY / $WAYLAND_DISPLAY")
 	flag.Parse()
 	if _, err := loadIdentity(*state); err != nil {
 		log.Fatalf("this agent is not enrolled (%v). Run: meshpilot-agent enrol --server URL --code CODE", err)
 	}
+	var cap Capturer = &testScreen{W: 640, H: 360}
+	var in Injector = &logInput{}
 	if !*demo {
-		log.Fatal("no screen backend for this platform yet; use --demo")
+		var err error
+		cap, in, err = openScreen(*backend, *display)
+		if err != nil {
+			log.Fatalf("cannot open the screen: %v", err)
+		}
 	}
 	host, _ := os.Hostname()
 	name := "Mesh Pilot agent on " + strings.TrimSpace(host)
-	var in Injector = &logInput{}
 	load := func() (*Identity, error) { return loadIdentity(*state) }
 	replay := NewReplay()
 	ln, err := net.Listen("tcp", *listen)
@@ -91,7 +98,7 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		go serveConn(conn, load, replay, &testScreen{W: 640, H: 360}, in, name)
+		go serveConn(conn, load, replay, cap, in, name)
 	}
 }
 

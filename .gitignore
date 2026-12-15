@@ -25,3 +25,4 @@ __pycache__/
 .idea/
 .DS_Store
 agent/meshpilot-agent
+/agent/agent
