@@ -56,3 +56,19 @@ def open_agent(device, grant, connect_timeout=3, reply_timeout=5):
     except OSError:
         s.close()
         raise AgentError("unreachable", "The agent stopped answering.")
+
+
+def agent_for(machine_addresses, devs):
+    """The enrolled, active agent that lives at one of these addresses, or None. The Machines page uses it to
+    put a Connect button on the right row; the server still checks everything again when the button is used."""
+    wanted = set(machine_addresses or [])
+    for d in devs:
+        if not d.get("active"):
+            continue
+        try:
+            host, _ = parse_addr(d["addr"])
+        except AgentError:
+            continue
+        if host in wanted:
+            return d
+    return None

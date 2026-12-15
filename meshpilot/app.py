@@ -7,7 +7,7 @@ from .audit import AuditLog
 from .sessions import SessionStore, IDLE_SECONDS, MAX_SECONDS
 from .throttle import LoginThrottle
 from .devices import DeviceStore, ServerIdentity, CODE_TTL
-from .agentlink import AgentError, open_agent, parse_addr
+from .agentlink import AgentError, agent_for, open_agent, parse_addr
 from flask import Flask, g, jsonify, render_template, send_file, request, session, redirect, url_for, abort
 from flask.sessions import SecureCookieSessionInterface
 from werkzeug.security import check_password_hash
@@ -1143,8 +1143,17 @@ def _caps_for(m):
 @api("machines.view")
 def machines_list():
     ms, errs = connectors.machines(force=request.args.get("force") == "1")
-    return jsonify(machines=[dict(m.public(), capabilities=_caps_for(m), can_scan=authz.decide(ACTOR, m, "scan").allowed)
-                             for m in ms], errors=errs)
+    devs = devices.listing()
+    return jsonify(machines=[dict(m.public(), capabilities=_caps_for(m), can_scan=authz.decide(ACTOR, m, "scan").allowed,
+                                  **_agent_link(m, devs)) for m in ms], errors=errs)
+
+
+def _agent_link(m, devs):
+    """Connect button data: the enrolled agent on this machine, and whether this person may open it now."""
+    d = agent_for(m.addresses, devs)
+    if not d:
+        return {"agent": None, "can_connect": False}
+    return {"agent": d["id"], "can_connect": authz.decide(ACTOR, m, "connect").allowed}
 
 
 @app.route("/api/machines/probe", methods=["POST"])
