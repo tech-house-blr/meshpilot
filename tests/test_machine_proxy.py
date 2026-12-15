@@ -9,7 +9,7 @@ json.dump({"secret_key": "test-secret", "password_hash": generate_password_hash(
            "session_idle_seconds": 3600}, open(os.path.join(_state.name, "config.json"), "w"))
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey  # noqa: E402
 from meshpilot import app as meshapp, authz, connectors  # noqa: E402
-from meshpilot.agentlink import AgentError, open_agent, parse_addr  # noqa: E402
+from meshpilot.agentlink import AgentError, agent_for, open_agent, parse_addr  # noqa: E402
 
 
 def fake_agent(reply=b"OK\n", seen=None):
@@ -106,6 +106,19 @@ class Gate(unittest.TestCase):
         self.set_inventory([self.obs()])
         connectors.inventory.update("tailscale", [], ok=False)           # provider fails: machine goes stale
         self.assertEqual(meshapp.machine_gate(self.dev["id"])[:2], ("stale_inventory", 409))
+
+    def test_connect_button_data_follows_the_same_rules(self):
+        devs = meshapp.devices.listing()
+        self.assertEqual(agent_for(["100.70.0.%d" % self.n], devs)["id"], self.dev["id"])
+        self.assertIsNone(agent_for(["100.70.9.9"], devs))
+        self.assertIsNone(agent_for([], devs))
+        m = self.obs()
+        self.set_inventory([m]); res = connectors.machines()[0][0]
+        self.assertEqual(meshapp._agent_link(res, meshapp.devices.listing()), {"agent": self.dev["id"], "can_connect": True})
+        self.set_inventory([self.obs(owned=False)]); res = connectors.machines()[0][0]
+        self.assertEqual(meshapp._agent_link(res, meshapp.devices.listing())["can_connect"], False)
+        meshapp.devices.revoke(self.dev["id"])                              # a revoked agent offers no button at all
+        self.assertEqual(meshapp._agent_link(res, meshapp.devices.listing()), {"agent": None, "can_connect": False})
 
     def test_the_route_is_declared_and_controls(self):
         self.assertEqual(meshapp.app.view_functions["machine_ws"]._operation, "machines.connect")

@@ -83,7 +83,7 @@ const errbox = e => `<div class="errbox">Could not load this data (${esc(e.messa
 let timers = [], page = null;
 function every(fn, ms) { const run = async () => { try { await fn() } catch (e) { if (e !== 0) { const t = $('#live'); if (t) t.innerHTML = errbox(e) } } }; run(); timers.push(setInterval(run, ms)) }
 function nav() {
-  const p = location.hash.slice(1); page = P[p] ? p : 'dashboard'; timers.forEach(clearInterval); timers = [];
+  const p = location.hash.slice(1).split('?')[0]; page = P[p] ? p : 'dashboard'; timers.forEach(clearInterval); timers = [];
   document.querySelectorAll('#side a').forEach(a => a.removeAttribute('aria-current'));
   document.querySelectorAll('#side a').forEach(a => { if (a.dataset.p == page) a.setAttribute('aria-current', 'page') });
   $('#side').classList.remove('open'); if (mob()) $('#tog').setAttribute('aria-expanded', false); main.scrollTop = 0; P[page]();

@@ -1,6 +1,6 @@
 /* Phone UX: bottom tab bar state, pull to refresh, service worker registration. */
 (() => {
-  const syncTabs = () => { const p = location.hash.slice(1) || 'dashboard'; document.querySelectorAll('.tabs a').forEach(a => a.dataset.p == p ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')) };
+  const syncTabs = () => { const p = location.hash.slice(1).split('?')[0] || 'dashboard'; document.querySelectorAll('.tabs a').forEach(a => a.dataset.p == p ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')) };
   addEventListener('hashchange', syncTabs); syncTabs();
   const more = document.getElementById('tabmore');
   if (more) more.onclick = () => { const o = document.getElementById('side').classList.toggle('open'); more.setAttribute('aria-expanded', o); document.getElementById('tog').setAttribute('aria-expanded', o) };

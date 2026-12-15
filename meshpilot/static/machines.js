@@ -29,14 +29,16 @@ P.machines = () => {
     $('#mb').innerHTML = !rows.length ? '<div class="empty">No machines match.</div>' : `<div class="tw"><table class="stack"><thead><tr><th>Name</th><th>System</th><th>Status</th><th>Owner</th><th>Address</th><th>Protocols</th><th><span class="visually-hidden">Actions</span></th></tr></thead><tbody>${rows.map(m => {
       const st = m.state == 'gone' ? chip('gone') : m.state == 'stale' ? chip('status unknown', 'amber') : m.is_self ? chip('this machine', 'ok') : m.online ? chip('online', 'ok') : chip('offline');
       const acc = m.owned ? 'Yours' : esc(m.owner || 'Shared');
-      return `<tr><td data-l="Name"><strong>${esc(m.name)}</strong></td><td data-l="System">${esc(OSN[m.os] || m.os)}</td><td data-l="Status">${st}</td><td class="muted" data-l="Owner">${acc}${m.owned ? '' : ' ' + chip('view only')}</td><td class="m muted" data-l="Address">${esc(m.addresses[0] || '')}</td><td data-l="Protocols">${caps(m)}</td><td class="r" data-l="">${m.can_scan && !m.is_self ? `<button class="btn s" type="button" data-scan="${esc(m.id)}">Scan</button>` : ''}</td></tr>`;
+      return `<tr><td data-l="Name"><strong>${esc(m.name)}</strong></td><td data-l="System">${esc(OSN[m.os] || m.os)}</td><td data-l="Status">${st}</td><td class="muted" data-l="Owner">${acc}${m.owned ? '' : ' ' + chip('view only')}</td><td class="m muted" data-l="Address">${esc(m.addresses[0] || '')}</td><td data-l="Protocols">${caps(m)}</td><td class="r" data-l="">${m.agent && m.can_connect && m.online ? `<button class="btn s primary" type="button" data-connect="${esc(m.agent)}">Connect</button> ` : ''}${m.can_scan && !m.is_self ? `<button class="btn s" type="button" data-scan="${esc(m.id)}">Scan</button>` : ''}</td></tr>`;
     }).join('')}</tbody></table></div>`;
   };
   async function load(force) {
     const r = await get('/api/machines' + (force ? '?force=1' : '')); if (page != 'machines') return;
     list = r.machines; errs = r.errors; draw();
   }
+  const open = e => { const c = e.target.closest('[data-connect]'); if (!c) return false; location.hash = 'desktop?d=' + encodeURIComponent(c.dataset.connect); return true };
   $('#mb').onclick = async e => {
+    if (open(e)) return;
     const b = e.target.closest('[data-scan]'); if (!b) return; b.disabled = true; b.textContent = 'Scanning';
     try { const r = await post('/api/machines/probe', {id: b.dataset.scan}); if (r.error) toast(r.error); else { const m = list.find(x => String(x.id) == b.dataset.scan); if (m) m.capabilities = r.capabilities } } catch { toast('Scan failed') }
     draw();
@@ -48,7 +50,7 @@ P.machines = () => {
     const act = devs.filter(d => d.active).length;
     $('#ds').textContent = devs.length ? `${act} active, ${devs.length - act} revoked · server key ${sfp}` : `None yet · server key ${sfp}`;
     $('#db').innerHTML = !devs.length ? '<div class="empty">No agents enrolled. Add one to share a machine\'s screen.</div>' : `<div class="tw"><table class="stack"><thead><tr><th>Name</th><th>System</th><th>Status</th><th>Address</th><th>Key</th><th>Enrolled</th><th>Last seen</th><th></th></tr></thead><tbody>${devs.map(d =>
-      `<tr><td data-l="Name"><strong>${esc(d.name)}</strong></td><td data-l="System">${esc(OSN[d.os] || d.os)}</td><td data-l="Status">${d.active ? chip('active', 'ok') : chip('revoked', 'bad')}</td><td class="m muted" data-l="Address">${esc(d.addr || '')}</td><td class="m muted" data-l="Key">${esc(d.fingerprint)}</td><td class="muted" data-l="Enrolled">${esc(when(d.enrolled))}</td><td class="muted" data-l="Last seen">${esc(when(d.last_seen))}</td><td class="r" data-l="">${d.active ? `<button class="btn s bad" type="button" data-revoke="${esc(d.id)}" data-n="${esc(d.name)}">Revoke</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+      `<tr><td data-l="Name"><strong>${esc(d.name)}</strong></td><td data-l="System">${esc(OSN[d.os] || d.os)}</td><td data-l="Status">${d.active ? chip('active', 'ok') : chip('revoked', 'bad')}</td><td class="m muted" data-l="Address">${esc(d.addr || '')}</td><td class="m muted" data-l="Key">${esc(d.fingerprint)}</td><td class="muted" data-l="Enrolled">${esc(when(d.enrolled))}</td><td class="muted" data-l="Last seen">${esc(when(d.last_seen))}</td><td class="r" data-l="">${d.active ? `<button class="btn s primary" type="button" data-connect="${esc(d.id)}">Connect</button> <button class="btn s bad" type="button" data-revoke="${esc(d.id)}" data-n="${esc(d.name)}">Revoke</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
   };
   async function loadDevs() { const r = await get('/api/devices'); if (page != 'machines') return; devs = r.devices; sfp = r.server_fingerprint; drawDevs() }
   $('#da').onclick = async () => {
@@ -61,6 +63,7 @@ P.machines = () => {
     } catch (e) { if (e !== 0) toast('Could not create a code') } finally { $('#da').disabled = false }
   };
   $('#db').onclick = async e => {
+    if (open(e)) return;
     const b = e.target.closest('[data-revoke]'); if (!b) return;
     if (!await ask(`Revoke ${b.dataset.n}? The server will stop trusting this agent. It cannot be undone; the machine would have to enrol again.`)) return;
     try { const r = await post('/api/devices/revoke', {id: b.dataset.revoke}); if (r.ok) toast('Revoked'); else toast(r.error || 'Could not revoke'); await loadDevs() } catch (x) { if (x !== 0) toast('Could not revoke') }
