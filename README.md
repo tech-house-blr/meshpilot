@@ -1,37 +1,36 @@
-# Mesh Pilot
+<p align="center">
+  <img src="static/favicon.svg" alt="Mesh Pilot" width="128" height="128">
+</p>
 
-Open-source, self-hosted remote access platform. It discovers the devices on your private mesh VPN,
-shows what they are, and lets you monitor and control them from one web console.
+<h1 align="center">Mesh Pilot</h1>
 
-> **Status: early development (pre-1.0).** Interfaces, config and file formats can change between
-> minor releases; the [changelog](CHANGELOG.md) calls out breaking changes. Do not expose it to the
-> public internet.
+<p align="center">
+  A self-hosted console for the machines on your private mesh VPN.<br>
+  See them, check on them, and reach them from one web page.
+</p>
 
-## What works today
+<p align="center">
+  <a href="https://github.com/tech-house-blr/meshpilot/releases/latest"><img src="https://img.shields.io/github/v/release/tech-house-blr/meshpilot" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
+</p>
 
-- **Machines:** automatic discovery of every device on your Tailscale network (through the local
-  Tailscale API socket), with OS, status, owner and address. Devices owned by other accounts are
-  view only.
-- **Probe:** on-demand check for SSH, RDP, VNC and ADB on machines you own.
-- **Host console:** system stats, processes, storage, network, services, logs, updates and a file
-  manager, plus a browser desktop through noVNC.
-- **Credential vault:** AES-256-GCM encrypted, with a versioned format and automatic migration.
-- **Audit log:** hash-chained record of sign-ins, state-changing calls, downloads and vault access,
-  with an Activity page that warns when the chain is broken.
+Mesh Pilot runs on one machine in your tailnet and finds every other device on it. For each device it shows what it is and whether it is online, and it lets you check, monitor and control the ones you own from a browser: system stats, files, services and a remote desktop. Nothing has to be exposed to the public internet, and nothing runs in someone else's cloud.
 
-See the [roadmap](docs/ROADMAP.md) for what comes next.
+> **Status: early development (pre-1.0).** Interfaces, config and file formats can change between minor releases, and the [changelog](CHANGELOG.md) calls out breaking changes. Mesh Pilot can read and delete files, stop services and power off the machine it runs on, behind a single admin password. Run it only inside your private network, never on the public internet. The security design has not been independently reviewed.
 
-## Goals
+## Features
 
-- Discover devices on a Tailscale network automatically, with no per-device setup.
-- Agentless first: use each device's native protocol (VNC, ADB, SSH).
-- An optional Mesh Pilot agent for devices that have no usable native protocol.
-- Few dependencies. The core depends on open protocols and a small, pinned set of libraries.
-- Safe by default: credentials live in an encrypted vault, and every connection is audit-logged.
+- **Finds your devices by itself.** It reads the local Tailscale API socket, so there is nothing to install on each device. You get the OS, status, owner and address of every machine. Devices owned by other accounts are view only.
+- **Says what each machine can really do.** A scan records what a machine supports (SSH, VNC, RDP, ADB), whether the service actually answered, how sure that is and when the answer expires. The Machines page shows it, with the evidence in a tooltip.
+- **A console for the host.** System stats, processes, storage, network, services, logs, updates and a file manager, plus a desktop in the browser through noVNC.
+- **An encrypted credential vault.** AES-256-GCM, with a versioned file format that migrates itself on startup.
+- **A tamper-evident audit log.** Sign-ins, every state-changing call, downloads and vault access go into a hash-chained log. The Activity page warns you when the chain is broken.
+- **Real sessions.** The cookie holds only a random token and the server keeps only its hash. Sessions end at logout, after 2 hours idle or after 12 hours, and you can see and end other signed-in devices from the Activity page.
+- **One rule for who may do what.** `authz.py` decides who can view, scan or use a machine, and every denial has a stable reason code.
 
 ## Quick start
 
-Requires Linux, Python 3.11 or newer, and Tailscale running on the host.
+You need Linux, Python 3.11 or newer, and [Tailscale](https://tailscale.com) running on the machine.
 
 ```sh
 git clone https://github.com/tech-house-blr/meshpilot.git
@@ -42,22 +41,92 @@ python3 -m venv venv
 ./venv/bin/python app.py              # listens on 127.0.0.1:8080
 ```
 
-Then open `http://127.0.0.1:8080` and sign in. To reach it from other devices, set
-`MESHPILOT_HOST` (and optionally `MESHPILOT_PORT`), or put it behind `tailscale serve`.
+Open `http://127.0.0.1:8080` and sign in. To reach it from your other devices, put it behind `tailscale serve`, which also gives you HTTPS:
 
-## Security notes
+```sh
+tailscale serve --bg --https=443 http://127.0.0.1:8080
+```
 
-Mesh Pilot can read and delete files, stop processes and services, and power off the machine it
-runs on, behind a single admin password. Run it only inside your private network (for example
-behind `tailscale serve`), use a strong password, and keep `config.json`, `vault.key` and
-`audit.log` private; they are git-ignored. It listens on loopback only by default; if you set
-`MESHPILOT_HOST=0.0.0.0`, firewall it accordingly. Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
+Or set `MESHPILOT_HOST` (and optionally `MESHPILOT_PORT`) to listen on another address. If you bind to `0.0.0.0`, firewall it.
+
+## How it works
+
+```
+ browser                 Mesh Pilot server                         your machines
+ -------                 -----------------                         -------------
+ web console  <------>   sessions, authz, audit log  ----------->   SSH / RDP / VNC / ADB probes
+                         credential vault                          noVNC desktop
+                              |
+                              v
+                         Tailscale connector  --- local socket --->  your tailnet
+```
+
+- **Discovery.** The Tailscale connector asks the local Tailscale daemon for the list of devices, over its local socket.
+- **Agentless first.** It uses each device's own protocol (VNC, ADB, SSH) before asking for an agent.
+- **The agent.** For devices with no usable protocol, `agent/` holds the start of a small Go program that serves a screen over RFB, so the existing noVNC client works unchanged. It checks a token on every connection. It has no real screen backend yet: `--demo` serves a synthetic screen.
+- **Trust.** Being on the tailnet is a fact about connectivity, not permission. Every action goes through the admin session and `authz.py`, and the audit log records it.
+
+## Configuration
+
+`set_password.py` creates `config.json`. These keys are optional:
+
+| Key | Meaning |
+|---|---|
+| `session_idle_seconds` | Sign a session out after this long without activity (default 7200) |
+| `session_max_seconds` | Sign a session out this long after sign-in, whatever it does (default 43200) |
+
+Environment variables:
+
+| Variable | Meaning |
+|---|---|
+| `MESHPILOT_HOST` | Address to listen on (default `127.0.0.1`) |
+| `MESHPILOT_PORT` | Port to listen on (default `8080`) |
+| `MESHPILOT_STATE_DIR` | Where `config.json`, `audit.log`, `sessions.db` and `metrics.db` live (default: the code folder) |
+
+Setting a password with `set_password.py` signs everyone out. Keep `config.json`, `vault.key` and `audit.log` private. They are git-ignored.
+
+## Testing
+
+```sh
+./venv/bin/python -m pytest tests
+```
+
+The agent has its own Go tests: `cd agent && go test ./...`.
+
+## Repository layout
+
+| Path | What it is |
+|---|---|
+| `app.py` | The Flask server: pages, APIs, host console |
+| `authz.py` | Who may view, scan or use a machine, with a reason code for every denial |
+| `sessions.py` | Server-side sessions |
+| `credvault.py` | The encrypted credential vault |
+| `audit.py` | The hash-chained audit log |
+| `connectors/` | Device discovery (Tailscale) and capability records |
+| `agent/` | The Mesh Pilot agent, in Go: RFB server with pluggable screen and input backends |
+| `templates/`, `static/` | The web console, including noVNC |
+| `tests/` | The test suite |
+| `docs/` | Roadmap, threat model, gap analysis |
+
+## Documentation
+
+- [Roadmap](docs/ROADMAP.md): what each release is for
+- [Threat model](docs/THREAT_MODEL.md): first draft, what is protected and what is not
+- [Gap analysis](docs/GAP_ANALYSIS.md): where the code stands against the target
+- [Changelog](CHANGELOG.md): what changed in each release
+
+## Roadmap
+
+Roughly in order: a provider-independent resource model and per-operation authorization (0.4), the agent with secure enrollment and a Linux screen backend (0.5), Windows and macOS screens with signed releases (0.6), mobile (0.7), plugins (0.8), then a reviewed threat model and stable formats for 1.0. Details are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Contributing
 
-Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first, and follow the
-[Code of Conduct](CODE_OF_CONDUCT.md).
+Issues and pull requests are welcome; please open an issue first for anything large. Work happens on a feature branch with conventional commit messages, and `pytest tests` should pass. See [CONTRIBUTING.md](CONTRIBUTING.md), and please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Security
+
+Please report vulnerabilities privately through GitHub's private vulnerability reporting; see [SECURITY.md](SECURITY.md). Authentication, the vault and the audit log have not been independently audited.
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+[Apache-2.0](LICENSE). Part of the Mesh family (with [Meshwav](https://github.com/tech-house-blr/meshwav)), by [Tech House BLR](https://github.com/tech-house-blr).
