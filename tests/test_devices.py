@@ -143,3 +143,28 @@ class RouteTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GrantTest(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        self.ident = ServerIdentity(os.path.join(self.d.name, "id.key"))
+
+    def tearDown(self):
+        self.d.cleanup()
+
+    def parts(self, g):
+        h, p, s = g.split(".")
+        pad = lambda x: x + "=" * (-len(x) % 4)
+        return h, json.loads(base64.urlsafe_b64decode(pad(p))), base64.urlsafe_b64decode(pad(s)), base64.urlsafe_b64decode(pad(p))
+
+    def test_grant_is_signed_scoped_and_short(self):
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+        h, c, sig, raw = self.parts(self.ident.grant("dev_a", "admin", now=1000))
+        self.assertEqual(h, "MPG1")
+        self.assertEqual((c["v"], c["dev"], c["sub"], c["aud"], c["iat"], c["exp"]), (1, "dev_a", "admin", "screen", 1000, 1060))
+        Ed25519PublicKey.from_public_bytes(self.ident.public_raw).verify(sig, b"meshpilot-grant-v1\n" + raw)   # raises if wrong
+
+    def test_every_grant_has_its_own_id(self):
+        ids = {self.parts(self.ident.grant("dev_a", "admin"))[1]["jti"] for _ in range(50)}
+        self.assertEqual(len(ids), 50)

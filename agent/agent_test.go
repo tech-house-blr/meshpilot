@@ -2,7 +2,11 @@ package main
 
 import (
 	"bufio"
+	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/binary"
+	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"strings"
@@ -10,7 +14,27 @@ import (
 	"time"
 )
 
-const tok = "secret-token"
+// The test "server": a key pair the test agent pins, and a helper that signs grants like the real server does.
+var srvPub, srvPriv, _ = ed25519.GenerateKey(nil)
+
+func testIdentity() *Identity {
+	return &Identity{Device: "dev_test", ServerKey: base64.StdEncoding.EncodeToString(srvPub)}
+}
+
+func grantFor(c Claims, key ed25519.PrivateKey) string {
+	p, _ := json.Marshal(c)
+	sig := ed25519.Sign(key, append([]byte(grantDomain), p...))
+	return "MPG1." + base64.RawURLEncoding.EncodeToString(p) + "." + base64.RawURLEncoding.EncodeToString(sig)
+}
+
+var jtiN int
+
+// tok returns a fresh valid grant for dev_test.
+func tok() string {
+	jtiN++
+	now := time.Now().Unix()
+	return grantFor(Claims{V: 1, Dev: "dev_test", Sub: "admin", Aud: "screen", JTI: fmt.Sprintf("j%d", jtiN), IAT: now, EXP: now + 60}, srvPriv)
+}
 
 func start(t *testing.T, scr Capturer, in Injector) string {
 	t.Helper()
@@ -19,13 +43,14 @@ func start(t *testing.T, scr Capturer, in Injector) string {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { ln.Close() })
+	replay := NewReplay()
 	go func() {
 		for {
 			c, err := ln.Accept()
 			if err != nil {
 				return
 			}
-			go serveConn(c, hashToken(tok), scr, in, "test")
+			go serveConn(c, func() (*Identity, error) { return testIdentity(), nil }, replay, scr, in, "test")
 		}
 	}()
 	return ln.Addr().String()
@@ -78,11 +103,12 @@ func request(c net.Conn, inc byte, x, y, w, h int) {
 	c.Write(b)
 }
 
-func TestBadTokenRejected(t *testing.T) {
+func TestGarbageGrantRejected(t *testing.T) {
 	addr := start(t, &testScreen{W: 64, H: 32}, &recordingInput{})
-	_, _, resp := dial(t, addr, "wrong")
-	if resp != "ERR" {
-		t.Fatalf("got %q, want ERR", resp)
+	for _, g := range []string{"wrong", "MPG1.a.b", "MPG1..", "", strings.Repeat("A", 3000)} {
+		if _, _, resp := dial(t, addr, g); resp != "ERR" {
+			t.Fatalf("grant %.20q: got %q, want ERR", g, resp)
+		}
 	}
 }
 
@@ -103,7 +129,7 @@ func TestMalformedPreambleRejected(t *testing.T) {
 
 func TestFramebufferAndPixelFormat(t *testing.T) {
 	addr := start(t, &testScreen{W: 64, H: 32}, &recordingInput{})
-	c, r, resp := dial(t, addr, tok)
+	c, r, resp := dial(t, addr, tok())
 	if resp != "OK" {
 		t.Fatal(resp)
 	}
@@ -131,7 +157,7 @@ func TestFramebufferAndPixelFormat(t *testing.T) {
 func TestInputReachesInjector(t *testing.T) {
 	in := &recordingInput{}
 	addr := start(t, &testScreen{W: 64, H: 32}, in)
-	c, r, _ := dial(t, addr, tok)
+	c, r, _ := dial(t, addr, tok())
 	handshake(t, c, r)
 	c.Write([]byte{5, 1, 0, 10, 0, 20})               // pointer: left button at 10,20
 	c.Write([]byte{4, 1, 0, 0, 0, 0, 0, 0x61})        // key 'a' down
@@ -166,7 +192,7 @@ func (r resizable) Frame() (Frame, error) { return r.s.Frame() }
 func TestDesktopResize(t *testing.T) {
 	scr := &testScreen{W: 64, H: 32}
 	addr := start(t, resizable{scr}, &recordingInput{})
-	c, r, _ := dial(t, addr, tok)
+	c, r, _ := dial(t, addr, tok())
 	handshake(t, c, r)
 	enc := []byte{2, 0, 0, 1, 0, 0, 0, 0}
 	binary.BigEndian.PutUint32(enc[4:], uint32(0xFFFFFF21)) // -223
@@ -187,7 +213,7 @@ func TestDesktopResize(t *testing.T) {
 func TestIncrementalWaitsForChange(t *testing.T) {
 	// a static screen: after the first full update, an incremental request gets no reply
 	addr := start(t, staticScreen{}, &recordingInput{})
-	c, r, _ := dial(t, addr, tok)
+	c, r, _ := dial(t, addr, tok())
 	handshake(t, c, r)
 	request(c, 0, 0, 0, 8, 8)
 	io.ReadFull(r, make([]byte, 16+8*8*4))
@@ -202,4 +228,104 @@ type staticScreen struct{}
 
 func (staticScreen) Frame() (Frame, error) {
 	return Frame{W: 8, H: 8, Pix: make([]byte, 8*8*4)}, nil
+}
+
+func okResp(t *testing.T, g string) string {
+	t.Helper()
+	addr := start(t, &testScreen{W: 64, H: 32}, &recordingInput{})
+	_, _, resp := dial(t, addr, g)
+	return resp
+}
+
+func claims(mod func(*Claims)) Claims {
+	jtiN++
+	now := time.Now().Unix()
+	c := Claims{V: 1, Dev: "dev_test", Sub: "admin", Aud: "screen", JTI: fmt.Sprintf("c%d", jtiN), IAT: now, EXP: now + 60}
+	mod(&c)
+	return c
+}
+
+func TestValidGrantAccepted(t *testing.T) {
+	if r := okResp(t, tok()); r != "OK" {
+		t.Fatalf("got %q", r)
+	}
+}
+
+func TestGrantChecks(t *testing.T) {
+	now := time.Now().Unix()
+	_, otherKey, _ := ed25519.GenerateKey(nil)
+	cases := map[string]string{
+		"signed by another key": grantFor(claims(func(c *Claims) {}), otherKey),
+		"for another device":    grantFor(claims(func(c *Claims) { c.Dev = "dev_other" }), srvPriv),
+		"expired":               grantFor(claims(func(c *Claims) { c.IAT, c.EXP = now-200, now-100 }), srvPriv),
+		"not yet valid":         grantFor(claims(func(c *Claims) { c.IAT, c.EXP = now+600, now+660 }), srvPriv),
+		"too long lived":        grantFor(claims(func(c *Claims) { c.EXP = now + 3600 }), srvPriv),
+		"wrong audience":        grantFor(claims(func(c *Claims) { c.Aud = "files" }), srvPriv),
+		"wrong version":         grantFor(claims(func(c *Claims) { c.V = 2 }), srvPriv),
+		"no subject":            grantFor(claims(func(c *Claims) { c.Sub = "" }), srvPriv),
+		"no id":                 grantFor(claims(func(c *Claims) { c.JTI = "" }), srvPriv),
+		"ends before it starts": grantFor(claims(func(c *Claims) { c.EXP = c.IAT - 1 }), srvPriv),
+	}
+	for name, g := range cases {
+		if r := okResp(t, g); r != "ERR" {
+			t.Errorf("%s: got %q, want ERR", name, r)
+		}
+	}
+}
+
+func TestTamperedPayloadRejected(t *testing.T) {
+	g := tok()
+	parts := strings.Split(g, ".")
+	p, _ := base64.RawURLEncoding.DecodeString(parts[1])
+	p = []byte(strings.Replace(string(p), "admin", "root!", 1))
+	parts[1] = base64.RawURLEncoding.EncodeToString(p)
+	if r := okResp(t, strings.Join(parts, ".")); r != "ERR" {
+		t.Fatalf("got %q", r)
+	}
+}
+
+func TestGrantWorksOnlyOnce(t *testing.T) {
+	addr := start(t, &testScreen{W: 64, H: 32}, &recordingInput{})
+	g := tok()
+	if _, _, r := dial(t, addr, g); r != "OK" {
+		t.Fatalf("first use: %q", r)
+	}
+	if _, _, r := dial(t, addr, g); r != "ERR" {
+		t.Fatalf("replay: %q, want ERR", r)
+	}
+}
+
+func TestSmallClockSkewIsTolerated(t *testing.T) {
+	now := time.Now().Unix()
+	if r := okResp(t, grantFor(claims(func(c *Claims) { c.IAT, c.EXP = now+10, now+70 }), srvPriv)); r != "OK" {
+		t.Fatalf("got %q", r)
+	}
+}
+
+func TestRemovingTheIdentityStopsEverything(t *testing.T) {
+	var id *Identity = testIdentity()
+	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	defer ln.Close()
+	replay := NewReplay()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go serveConn(c, func() (*Identity, error) {
+				if id == nil {
+					return nil, errAuth
+				}
+				return id, nil
+			}, replay, &testScreen{W: 64, H: 32}, &recordingInput{}, "t")
+		}
+	}()
+	if _, _, r := dial(t, ln.Addr().String(), tok()); r != "OK" {
+		t.Fatalf("before: %q", r)
+	}
+	id = nil // what `unenrol` does to the file
+	if _, _, r := dial(t, ln.Addr().String(), tok()); r != "ERR" {
+		t.Fatalf("after: %q, want ERR", r)
+	}
 }

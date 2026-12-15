@@ -8,7 +8,11 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Agent enrolment. On the Machines page, "Add an agent" creates a one-time code (stored hashed, valid for 10 minutes, works once, at most 5 open at a time). On the machine, `meshpilot-agent enrol --server URL --code CODE` makes the agent's own Ed25519 key pair, sends only the public key, and gets back a device ID and the server's public key, which it pins. The server has its own Ed25519 identity (`server_identity.key`, mode 0600), and both sides show a short fingerprint to compare. Agents are listed with their status and can be revoked at any time; the record stays for the audit trail. Wrong codes count against the client's address, and every enrolment, refusal and revocation is audited.
 - `/api/agent/enrol` is the only `/api` route that works without a sign-in, because the code is the proof. A test fails if another one appears.
 - New operations `devices.view`, `devices.enrol` and `devices.revoke`.
-- The agent accepts a connection only from this identity in a later step of 0.5.0. Until then it still checks the old shared token.
+- Signed grants. Each connection to an agent starts with a grant the server signed for that device, that person and about 60 seconds (`MPG1.<payload>.<signature>`, Ed25519). The agent checks the signature against the server key it pinned, then the device, audience, version and lifetime (it refuses anything valid for more than 120 seconds, even if signed), and accepts each grant ID once. Small clock differences (30 s) are tolerated.
+- `meshpilot-agent unenrol` removes the identity; the agent reads it on every connection, so it refuses everything at once.
+
+### Changed
+- Breaking, agent: the shared-token preamble (`MPAGENT1`, `--hash`) is gone. The agent refuses to start until it is enrolled. The server does not issue grants through a route yet, so connecting needs the next change.
 
 ## [0.4.0] - 2026-12-15
 
