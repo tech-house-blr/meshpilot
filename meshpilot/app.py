@@ -1,10 +1,11 @@
-import glob, json, os, platform, re, subprocess, threading, time
+import glob, json, os, platform, re, secrets, subprocess, threading, time
 from functools import wraps
 
 import psutil
 from . import authz, connectors
 from .audit import AuditLog
 from .sessions import SessionStore, IDLE_SECONDS, MAX_SECONDS
+from .throttle import LoginThrottle
 from flask import Flask, g, jsonify, render_template, send_file, request, session, redirect, url_for, abort
 from flask.sessions import SecureCookieSessionInterface
 from werkzeug.security import check_password_hash
@@ -20,8 +21,20 @@ app.secret_key = conf["secret_key"]
 SESSION_MAX = int(conf.get("session_max_seconds", MAX_SECONDS))
 app.config.update(SESSION_COOKIE_SAMESITE="Strict", SESSION_COOKIE_HTTPONLY=True,
                   PERMANENT_SESSION_LIFETIME=SESSION_MAX, MAX_CONTENT_LENGTH=2 * 1024 ** 3)
+throttle = LoginThrottle(os.path.join(STATE, "throttle.db"))
 sessions = SessionStore(os.path.join(STATE, "sessions.db"), idle=int(conf.get("session_idle_seconds", IDLE_SECONDS)),
                         maximum=SESSION_MAX)
+
+
+def client_ip():
+    """The real client address. Behind a proxy on this machine (tailscale serve) every request arrives from
+    127.0.0.1, so we read the address the proxy appended to X-Forwarded-For. Only the last entry is trusted,
+    because anything before it was written by the client."""
+    if request.remote_addr in ("127.0.0.1", "::1"):
+        fwd = request.headers.get("X-Forwarded-For", "").split(",")[-1].strip()
+        if fwd:
+            return fwd
+    return request.remote_addr
 
 
 def _https():
@@ -46,7 +59,7 @@ def authed():
         g.authed = sessions.validate(token) is not None
         if token and not g.authed:
             session.clear()
-            audit.record("session.rejected", ip=request.remote_addr, outcome="denied")
+            audit.record("session.rejected", ip=client_ip(), outcome="denied", ctx=_ctx())
     return g.authed
 psutil.cpu_percent(percpu=True)
 audit = AuditLog(os.path.join(STATE, "audit.log"))
@@ -121,10 +134,11 @@ def api(operation):
                 return jsonify(error="auth"), 401
             if request.method == "POST" and request.headers.get("X-Requested-With") != "MeshPilot":
                 return jsonify(error="bad request"), 400
+            g.operation = operation
             dec = authz.decide_operation(ACTOR, operation)
+            g.decision = dec.code
             if not dec.allowed:
                 return jsonify(error=dec.reason, code=dec.code), dec.status
-            g.operation = operation
             return f(*a, **k)
         w._operation = operation
         return w
@@ -135,12 +149,30 @@ def api(operation):
 AUDITED_GET = {"/api/fs/download"}
 
 
+@app.before_request
+def begin_operation():
+    """Every request gets an operation id and a start time. The id is returned as X-Operation-Id and written to the audit log."""
+    g.op_id = "op_" + secrets.token_hex(6)
+    g.t0 = time.perf_counter()
+
+
+def _ctx():
+    t0 = g.get("t0")
+    return {"op": g.get("op_id"), "operation": g.get("operation"), "actor": ACTOR.id if authed() else None,
+            "resource": g.get("resource", "host" if g.get("operation") else None), "decision": g.get("decision"),
+            "ms": round((time.perf_counter() - t0) * 1000, 1) if t0 else None}
+
+
 @app.after_request
 def audit_requests(resp):
     p = request.path
-    if not p.startswith("/api/") or not authed():
+    if not p.startswith("/api/"):
         return resp
-    if request.method == "POST" or p in AUDITED_GET:
+    resp.headers["X-Operation-Id"] = g.get("op_id", "")
+    if not authed():
+        return resp
+    denied_by_policy = resp.status_code == 403 and g.get("decision", "ok").startswith("role_")
+    if request.method == "POST" or p in AUDITED_GET or denied_by_policy:
         d = request.get_json(silent=True) if request.is_json else None
         src = d if isinstance(d, dict) else {}
         src = {**request.args.to_dict(), **request.form.to_dict(), **src}
@@ -149,7 +181,7 @@ def audit_requests(resp):
             body = resp.get_json(silent=True)
             if isinstance(body, dict) and (body.get("ok") is False or body.get("error")):
                 outcome = "error"
-        audit.record(p[5:].strip("/").replace("/", "."), ip=request.remote_addr, outcome=outcome, **src)
+        audit.record(p[5:].strip("/").replace("/", "."), ip=client_ip(), outcome=outcome, ctx=_ctx(), **src)
     return resp
 
 
@@ -181,19 +213,17 @@ def audit_view():
 
 
 # ---------- auth ----------
-_fails = {}
-
-
 @app.route("/login", methods=["GET", "POST"])
 def login():
     err = None
     if request.method == "POST":
-        ip = request.remote_addr
-        n, t = _fails.get(ip, (0, 0))
-        if n >= 5 and time.time() - t < 300:
-            err = "Too many attempts. Try again in a few minutes."
+        ip = client_ip()
+        wait = throttle.retry_after(ip)
+        if wait:
+            audit.record("login", ip=ip, outcome="denied", ctx={"decision": "throttled"})
+            err = "Too many attempts. Try again in %d minute%s." % ((wait + 59) // 60, "" if wait <= 60 else "s")
         elif check_password_hash(conf["password_hash"], request.form.get("password", "")):
-            _fails.pop(ip, None)
+            throttle.reset(ip)
             old = session.get("sid")
             if old:
                 sessions.revoke(old)
@@ -203,7 +233,7 @@ def login():
             audit.record("login", ip=ip)
             return redirect(url_for("index"))
         else:
-            _fails[ip] = (n + 1, time.time())
+            throttle.fail(ip)
             audit.record("login", ip=ip, outcome="denied")
             err = "Invalid password."
     return render_template("login.html", err=err)
@@ -212,7 +242,7 @@ def login():
 @app.route("/logout")
 def logout():
     if authed():
-        audit.record("logout", ip=request.remote_addr)
+        audit.record("logout", ip=client_ip())
     if session.get("sid"):
         sessions.revoke(session["sid"])
     session.clear()
@@ -868,9 +898,11 @@ def _ws_operation(operation):
     def deco(f):
         @wraps(f)
         def w(ws, *a, **k):
-            if not authed() or not authz.decide_operation(ACTOR, operation).allowed:
-                return
             g.operation = operation
+            dec = authz.decide_operation(ACTOR, operation) if authed() else None
+            g.decision = dec.code if dec else "unauthenticated"
+            if not dec or not dec.allowed:
+                return
             return f(ws, *a, **k)
         w._operation = operation
         return w
@@ -969,7 +1001,9 @@ def machines_list():
 @api("machines.scan")
 def machines_probe():
     m = connectors.find((request.get_json(force=True) or {}).get("id"))
+    g.resource = m.id if m else (request.get_json(silent=True) or {}).get("id")
     dec = authz.decide(ACTOR, m, "scan")
+    g.decision = dec.code
     if not dec.allowed:
         return jsonify(error=dec.reason, code=dec.code), dec.status
     connectors.probe(m)

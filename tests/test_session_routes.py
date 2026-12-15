@@ -20,7 +20,7 @@ def login(c, headers=UA, **kw):
 class RouteTest(unittest.TestCase):
     def setUp(self):
         meshapp.sessions.revoke_all()
-        meshapp._fails.clear()
+        meshapp.throttle.clear()
         self.c = meshapp.app.test_client()
 
     def test_api_needs_a_login(self):

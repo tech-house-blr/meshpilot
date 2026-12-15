@@ -28,7 +28,7 @@ class MachineRouteTest(unittest.TestCase):
         connectors.configure(meshapp.STATE)
         connectors.inventory._items.clear()
         meshapp.sessions.revoke_all()
-        meshapp._fails.clear()
+        meshapp.throttle.clear()
         self.c = meshapp.app.test_client()
         self.c.post("/login", data={"password": "correct horse"})
 
