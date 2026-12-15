@@ -4,6 +4,12 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+- Agent enrolment. On the Machines page, "Add an agent" creates a one-time code (stored hashed, valid for 10 minutes, works once, at most 5 open at a time). On the machine, `meshpilot-agent enrol --server URL --code CODE` makes the agent's own Ed25519 key pair, sends only the public key, and gets back a device ID and the server's public key, which it pins. The server has its own Ed25519 identity (`server_identity.key`, mode 0600), and both sides show a short fingerprint to compare. Agents are listed with their status and can be revoked at any time; the record stays for the audit trail. Wrong codes count against the client's address, and every enrolment, refusal and revocation is audited.
+- `/api/agent/enrol` is the only `/api` route that works without a sign-in, because the code is the proof. A test fails if another one appears.
+- New operations `devices.view`, `devices.enrol` and `devices.revoke`.
+- The agent accepts a connection only from this identity in a later step of 0.5.0. Until then it still checks the old shared token.
+
 ## [0.4.0] - 2026-12-15
 
 The control plane release. Breaking changes: `CONNECTOR_API` is now 2, `controllable` and the probe's `ports` map are gone, and the folder layout changed (start with `python -m meshpilot`).

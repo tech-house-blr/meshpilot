@@ -6,7 +6,10 @@ P.machines = () => {
     <div id="merr" class="notice" hidden></div>
     <div class="surface"><div class="head"><div><h2 id="mt">Mesh</h2><div class="muted sm" id="ms">Reading the mesh</div></div>
       <div class="acts"><input id="mq" placeholder="Filter machines" size="22" aria-label="Filter machines"><button class="btn" type="button" id="mr">Refresh</button></div></div>
-      <div id="mb"><div class="loading">${skel(3)}</div></div></div></div></div>`;
+      <div id="mb"><div class="loading">${skel(3)}</div></div></div>
+    <div class="surface"><div class="head"><div><h2>Agents</h2><div class="muted sm" id="ds">Reading agents</div></div>
+      <div class="acts"><button class="btn" type="button" id="da">Add an agent</button></div></div>
+      <div id="dn" class="notice" hidden></div><div id="db"></div></div></div></div>`;
   // One chip per protocol that is not ruled out. Colour shows how sure we are; the tooltip shows the evidence and who may use it.
   const CAPCLS = {available: 'ok', authenticated: 'ok', detected: 'amber', error: 'bad'};
   const caps = m => {
@@ -38,8 +41,33 @@ P.machines = () => {
     try { const r = await post('/api/machines/probe', {id: b.dataset.scan}); if (r.error) toast(r.error); else { const m = list.find(x => String(x.id) == b.dataset.scan); if (m) m.capabilities = r.capabilities } } catch { toast('Scan failed') }
     draw();
   };
+  // Agents: machines that run the Mesh Pilot agent and enrolled with a one-time code.
+  let devs = [], sfp = '';
+  const when = t => t ? new Date(t * 1000).toLocaleString() : 'never';
+  const drawDevs = () => {
+    const act = devs.filter(d => d.active).length;
+    $('#ds').textContent = devs.length ? `${act} active, ${devs.length - act} revoked · server key ${sfp}` : `None yet · server key ${sfp}`;
+    $('#db').innerHTML = !devs.length ? '<div class="empty">No agents enrolled. Add one to share a machine\'s screen.</div>' : `<div class="tw"><table class="stack"><thead><tr><th>Name</th><th>System</th><th>Status</th><th>Address</th><th>Key</th><th>Enrolled</th><th>Last seen</th><th></th></tr></thead><tbody>${devs.map(d =>
+      `<tr><td data-l="Name"><strong>${esc(d.name)}</strong></td><td data-l="System">${esc(OSN[d.os] || d.os)}</td><td data-l="Status">${d.active ? chip('active', 'ok') : chip('revoked', 'bad')}</td><td class="m muted" data-l="Address">${esc(d.addr || '')}</td><td class="m muted" data-l="Key">${esc(d.fingerprint)}</td><td class="muted" data-l="Enrolled">${esc(when(d.enrolled))}</td><td class="muted" data-l="Last seen">${esc(when(d.last_seen))}</td><td class="r" data-l="">${d.active ? `<button class="btn s bad" type="button" data-revoke="${esc(d.id)}" data-n="${esc(d.name)}">Revoke</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+  };
+  async function loadDevs() { const r = await get('/api/devices'); if (page != 'machines') return; devs = r.devices; sfp = r.server_fingerprint; drawDevs() }
+  $('#da').onclick = async () => {
+    $('#da').disabled = true;
+    try {
+      const r = await post('/api/devices/enrol-code', {});
+      if (!r.ok) { toast(r.error || 'Could not create a code'); return }
+      const n = $('#dn'); n.hidden = false;
+      n.innerHTML = `On the machine, run <code>meshpilot-agent enrol --server ${esc(location.origin)} --code ${esc(r.code)}</code><br>The code works once and expires in ${Math.round(r.expires_in / 60)} minutes. The agent prints the server key it pinned: it should be <strong>${esc(r.server_fingerprint)}</strong>.`;
+    } catch (e) { if (e !== 0) toast('Could not create a code') } finally { $('#da').disabled = false }
+  };
+  $('#db').onclick = async e => {
+    const b = e.target.closest('[data-revoke]'); if (!b) return;
+    if (!await ask(`Revoke ${b.dataset.n}? The server will stop trusting this agent. It cannot be undone; the machine would have to enrol again.`)) return;
+    try { const r = await post('/api/devices/revoke', {id: b.dataset.revoke}); if (r.ok) toast('Revoked'); else toast(r.error || 'Could not revoke'); await loadDevs() } catch (x) { if (x !== 0) toast('Could not revoke') }
+  };
+  loadDevs().catch(x => { if (x !== 0) $('#db').innerHTML = errbox(x) });
   $('#mq').oninput = e => { filt = e.target.value; draw() };
-  $('#mr').onclick = () => load(true).then(() => toast('Refreshed'));
+  $('#mr').onclick = () => Promise.all([load(true), loadDevs()]).then(() => toast('Refreshed'));
   load().catch(e => { if (e !== 0) $('#mb').innerHTML = errbox(e) });
-  const t = setInterval(() => { if (page == 'machines') load().catch(() => {}) }, 10000); timers.push(t);
+  const t = setInterval(() => { if (page == 'machines') { load().catch(() => {}); loadDevs().catch(() => {}) } }, 10000); timers.push(t);
 };
