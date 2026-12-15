@@ -4,6 +4,10 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-15
+
+The control plane release. Breaking changes: `CONNECTOR_API` is now 2, `controllable` and the probe's `ports` map are gone, and the folder layout changed (start with `python -m meshpilot`).
+
 ### Changed
 - Machines are now resources. Providers report what they saw (observations), and an inventory merges them into one resource per real machine, keeping the list on disk (`inventory.json`) so a failing provider no longer makes machines vanish. A resource has a `state`: `online`, `offline`, `stale` (its provider cannot be reached, so the status is unknown) or `gone` (no provider reports it; forgotten after 30 days). The same machine reported by two providers merges when they share a DNS name or an address, and counts as yours only if every provider says so. Breaking for connector authors: `CONNECTOR_API` is now 2 and providers return `Observation` objects instead of `Machine`. The `controllable` flag is gone from `/api/machines` (authorization decides, see `authz.py`), and `/api/machines/probe` no longer returns the old `ports` map. Scans of `stale` and `gone` machines are refused with `stale_inventory` and `gone`.
 - Every API route now declares the operation it performs (for example `fs.delete`, `power.control`, `audit.view`), and the server checks the signed-in account's role against it before the route runs. Operations fall into five risk classes: read, sensitive (files, logs, accounts, the audit log, sessions), write, destructive and control. A viewer account may only read, and gets `403` with a `role_*` code for everything else. Today the one admin account is allowed everything, so nothing changes for you. A test fails if any route is added without a declared operation. The remote-desktop socket is covered too.
@@ -13,7 +17,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Logins are now sessions kept on the server (`sessions.db`, next to `metrics.db`). The cookie holds only a random token, and the server stores only its hash. A session ends at logout, after 2 hours without activity, or 12 hours after sign-in, whichever comes first. Set `session_idle_seconds` and `session_max_seconds` in `config.json` to change this. Everyone is signed out once when you update. Setting a password with `set_password.py` also signs everyone out.
 - The session cookie gets the `Secure` flag when the browser reached Mesh Pilot over HTTPS, directly or through a proxy on the same machine such as `tailscale serve`. Plain HTTP still works.
 - Runtime state can live elsewhere: set `MESHPILOT_STATE_DIR` to move `config.json`, `audit.log`, `sessions.db` and `metrics.db`. The default is the code folder, as before.
-- `/api/machines` now includes each machine's `capabilities`. `/api/machines/probe` returns `capabilities` and a `code` on denial; the old `ports` map is still returned for now. `Machine.controllable` stayed for compatibility until the resource model replaced it.
+- `/api/machines` now includes each machine's `capabilities`. `/api/machines/probe` returns `capabilities` and a `code` on denial.
 - `python app.py` now listens on `127.0.0.1` by default. Set `MESHPILOT_HOST` and `MESHPILOT_PORT` to change it. Breaking for anyone who relied on the old `0.0.0.0` default.
 
 ### Added

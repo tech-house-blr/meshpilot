@@ -2,7 +2,7 @@
 
 This compares Mesh Pilot as it is today with the target described in the product review brief (a provider-independent, secure management plane for private infrastructure). It records what the code does now, checked against the source, not what the roadmap hopes for.
 
-Status values: `implemented`, `partial`, `missing`, `unsafe`, `unclear`, `not applicable yet`. Evidence points at files in the repository at version 0.3.0 plus the unreleased changes on `main`.
+Status values: `implemented`, `partial`, `missing`, `unsafe`, `unclear`, `not applicable yet`. Evidence points at files in the repository at version 0.4.0.
 
 ## Summary
 
@@ -49,8 +49,8 @@ Mesh Pilot started as a single-machine console (Pi Monitor) and still behaves li
 
 ## Proposed order
 
-1. Resource and capability model, with authorization checks per operation (replaces `controllable` and the port probe).
-2. Session hardening: server-side session store with revocation, `Secure` cookie, throttle keyed correctly.
-3. Operation records with IDs, carried through the audit log.
+1. ~~Resource and capability model, with authorization checks per operation~~ (done in 0.4.0).
+2. ~~Session hardening: server-side session store with revocation, `Secure` cookie, throttle keyed correctly~~ (done in 0.4.0).
+3. ~~Operation records with IDs, carried through the audit log~~ (done in 0.4.0).
 4. Agent enrollment with per-device identity and revocation, then the Linux screen backend.
 5. Break `meshpilot/app.py` into modules as each area is touched, not in one large rewrite.

@@ -9,7 +9,7 @@ Each release ships as a git tag `vX.Y.Z` with a GitHub release and a [CHANGELOG]
 | 0.1.0 | Foundation | Pi Monitor baseline imported, connector interfaces, Tailscale discovery, Machines page, view-only rule for other people's devices |
 | 0.2.0 | Identity | Mesh Pilot branding in the UI, manifest and docs |
 | 0.3.0 | Trust | Encrypted credential vault with versioned format and automatic migration; audit log |
-| 0.4.0 | Control plane | Provider-independent resource model, capability records with state, evidence and expiry (replacing the single `controllable` flag and the port probe), per-operation authorization on the server, revocable sessions and cookie hardening, operation records carried through the audit log |
+| 0.4.0 | Control plane | Provider-independent resource model with a persisted, reconciling inventory, capability records with state, evidence and expiry (replacing the single `controllable` flag and the port probe), per-operation authorization on the server, revocable sessions and cookie hardening, operation records with IDs carried through the audit log, a sign-in throttle that survives restarts |
 | 0.5.0 | Screens | Agent with secure enrollment, per-device identity and revocation; Linux screen and input backend (RFB-compatible, so the existing noVNC client works unchanged); generic per-machine proxy that enforces authorization server-side; Connect button on each machine; audit entries; 'use my own VNC server' as an advanced fallback |
 | 0.6.0 | Agent cross-platform | Windows and macOS screen backends, signed releases, self-update with rollback |
 | 0.7.0 | Mobile | Android over ADB and a companion app, view-only iOS screen broadcast (Apple does not allow remote control of iPhones) |

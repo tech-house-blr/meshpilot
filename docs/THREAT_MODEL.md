@@ -1,6 +1,6 @@
 # Threat model (first version)
 
-Status: draft for review. It describes Mesh Pilot at 0.3.0 plus the agent core in development. It will change as the resource model, authorization and agent enrollment are built. Nothing here claims the product is hardened.
+Status: draft for review. It describes Mesh Pilot at 0.4.0 plus the agent core in development. It will change as the resource model, authorization and agent enrollment are built. Nothing here claims the product is hardened.
 
 ## What is being protected
 
