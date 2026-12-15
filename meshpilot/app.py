@@ -919,6 +919,7 @@ def favicon():
 
 
 # ---------- machines (mesh discovery) ----------
+connectors.configure(STATE)
 ACTOR = authz.Actor("admin", "admin")   # one admin account today; the check below already takes an actor
 
 
@@ -947,5 +948,5 @@ def machines_probe():
         return jsonify(error=dec.reason, code=dec.code), dec.status
     connectors.probe(m)
     caps = _caps_for(m)
-    return jsonify(capabilities=caps, ports={c["protocol"]: c["state"] in ("detected", "available", "authenticated") for c in caps})
+    return jsonify(capabilities=caps)
 

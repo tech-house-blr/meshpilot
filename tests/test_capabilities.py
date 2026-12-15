@@ -6,7 +6,7 @@ import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from meshpilot.connectors.base import Machine  # noqa: E402
+from meshpilot.connectors.base import Resource  # noqa: E402
 from meshpilot.connectors import capabilities as caps  # noqa: E402
 from meshpilot import authz  # noqa: E402
 
@@ -78,7 +78,7 @@ class CheckTest(unittest.TestCase):
         self.assertFalse(c.fresh(1000 + caps.TTL + 1))
 
     def test_scan_caches_all_protocols(self):
-        m = Machine(id="m1", name="x", os="linux", addresses=["127.0.0.1"], owned=True, online=True)
+        m = Resource(id="m1", name="x", os="linux", addresses=["127.0.0.1"], owned=True, online=True)
         got = caps.scan(m)
         self.assertEqual({c.protocol for c in got}, {"ssh", "rdp", "vnc", "adb"})
         self.assertEqual(len(caps.cached("m1")), 4)
@@ -89,7 +89,7 @@ class CheckTest(unittest.TestCase):
 def machine(**kw):
     d = dict(id="1", name="n", os="linux", addresses=["100.1.1.1"], owned=True, online=True)
     d.update(kw)
-    return Machine(**d)
+    return Resource(**d)
 
 
 def cap(state="available", fresh=True, protocol="ssh"):
@@ -123,6 +123,12 @@ class AuthzTest(unittest.TestCase):
 
     def test_no_actor_denied(self):
         self.assertFalse(authz.decide(None, machine(), "scan").allowed)
+
+    def test_gone_and_stale_resources_are_refused(self):
+        d = authz.decide(ADMIN, machine(state="gone"), "scan")
+        self.assertEqual((d.allowed, d.code, d.status), (False, "gone", 404))
+        d = authz.decide(ADMIN, machine(state="stale"), "scan")
+        self.assertEqual((d.allowed, d.code, d.status), (False, "stale_inventory", 409))
 
     def test_unknown_machine_and_operation(self):
         self.assertEqual(authz.decide(ADMIN, None, "scan").status, 404)

@@ -4,7 +4,7 @@ import json
 import os
 import socket
 
-from .base import Provider, Machine
+from .base import Provider, Observation
 
 SOCKETS = ("/var/run/tailscale/tailscaled.sock", "/run/tailscale/tailscaled.sock")
 
@@ -47,8 +47,9 @@ def parse(status):
         uid = str(n.get("UserID", ""))
         dns = (n.get("DNSName") or "").rstrip(".")
         ls = n.get("LastSeen") or ""
-        out.append(Machine(
-            id=n.get("ID") or n.get("NodeID") or dns,
+        out.append(Observation(
+            provider="tailscale",
+            source_id=str(n.get("ID") or n.get("NodeID") or dns),
             name=dns.split(".")[0] or n.get("HostName", ""),
             os=(n.get("OS") or "unknown").lower(),
             addresses=n.get("TailscaleIPs") or [],
@@ -58,7 +59,6 @@ def parse(status):
             online=bool(n.get("Online")) or is_self,
             is_self=is_self,
             last_seen="" if ls.startswith("0001") else ls,
-            provider="tailscale",
             tags=list(n.get("Tags") or []),
         ))
     out.sort(key=lambda m: (not m.is_self, not m.online, not m.owned, m.name))
