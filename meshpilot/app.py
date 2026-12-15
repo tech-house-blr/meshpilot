@@ -6,6 +6,7 @@ from . import authz, connectors
 from .audit import AuditLog
 from .sessions import SessionStore, IDLE_SECONDS, MAX_SECONDS
 from .throttle import LoginThrottle
+from .devices import DeviceStore, ServerIdentity, CODE_TTL
 from flask import Flask, g, jsonify, render_template, send_file, request, session, redirect, url_for, abort
 from flask.sessions import SecureCookieSessionInterface
 from werkzeug.security import check_password_hash
@@ -22,6 +23,8 @@ SESSION_MAX = int(conf.get("session_max_seconds", MAX_SECONDS))
 app.config.update(SESSION_COOKIE_SAMESITE="Strict", SESSION_COOKIE_HTTPONLY=True,
                   PERMANENT_SESSION_LIFETIME=SESSION_MAX, MAX_CONTENT_LENGTH=2 * 1024 ** 3)
 throttle = LoginThrottle(os.path.join(STATE, "throttle.db"))
+devices = DeviceStore(os.path.join(STATE, "devices.db"))
+identity = ServerIdentity(os.path.join(STATE, "server_identity.key"))
 sessions = SessionStore(os.path.join(STATE, "sessions.db"), idle=int(conf.get("session_idle_seconds", IDLE_SECONDS)),
                         maximum=SESSION_MAX)
 
@@ -875,6 +878,57 @@ def fs_upload():
             return jsonify(ok=False, error=e.strerror, saved=saved)
     return jsonify(ok=True, saved=saved, skipped=skipped)
 
+
+
+# ---------- agents: enrolment and device identity ----------
+@app.route("/api/devices")
+@api("devices.view")
+def devices_list():
+    out = [{k: v for k, v in d.items() if k != "pubkey"} for d in devices.listing()]
+    return jsonify(devices=out, server_fingerprint=identity.fingerprint)
+
+
+@app.route("/api/devices/enrol-code", methods=["POST"])
+@api("devices.enrol")
+def devices_enrol_code():
+    code = devices.create_code()
+    if not code:
+        return jsonify(ok=False, error="Too many unused codes are open. Use or wait out an existing one."), 429
+    g.resource = "enrolment-code"
+    return jsonify(ok=True, code=code, expires_in=CODE_TTL, server_fingerprint=identity.fingerprint)
+
+
+@app.route("/api/devices/revoke", methods=["POST"])
+@api("devices.revoke")
+def devices_revoke():
+    did = str((request.get_json(silent=True) or {}).get("id", ""))
+    g.resource = did
+    ok = devices.revoke(did)
+    return jsonify(ok=ok, error=None if ok else "no such active device")
+
+
+@app.route("/api/agent/enrol", methods=["POST"])
+def agent_enrol():
+    """The one /api route that is open without a login: an agent proves it holds a valid one-time code.
+    Wrong codes count against the client's address like wrong passwords do."""
+    ip, key = client_ip(), "enrol:" + client_ip()
+    g.operation, g.resource = "agent.enrol", "enrolment"
+    wait = throttle.retry_after(key)
+    if wait:
+        g.decision = "throttled"
+        audit.record("agent.enrol", ip=ip, outcome="denied", ctx=_ctx())
+        return jsonify(ok=False, error="Too many attempts."), 429
+    d = request.get_json(silent=True) or {}
+    dev = devices.redeem(d.get("code"), d.get("pubkey"), d.get("name"), d.get("os"), d.get("addr"), ip=ip)
+    if not dev:
+        throttle.fail(key)
+        g.decision = "bad_code"
+        audit.record("agent.enrol", ip=ip, outcome="denied", ctx=_ctx())
+        return jsonify(ok=False, error="That code is not valid."), 403
+    throttle.reset(key)
+    g.decision, g.resource = "ok", dev["id"]
+    audit.record("agent.enrol", ip=ip, ctx=_ctx(), name=dev["name"], id=dev["id"])
+    return jsonify(ok=True, device_id=dev["id"], server_key=identity.public_b64, server_fingerprint=identity.fingerprint)
 
 
 # ---------- remote desktop (wayvnc on 127.0.0.1:5900, proxied over an authenticated WebSocket) ----------

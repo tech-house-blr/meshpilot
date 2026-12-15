@@ -11,7 +11,7 @@ from meshpilot import app as meshapp, authz  # noqa: E402
 
 H = {"X-Requested-With": "MeshPilot"}
 # Routes that are public on purpose: the sign-in flow, the page shell and the installable-app files.
-PUBLIC = {"login", "logout", "index", "manifest", "service_worker", "favicon", "static"}
+PUBLIC = {"login", "logout", "index", "manifest", "service_worker", "favicon", "static", "agent_enrol"}
 
 
 class EveryRouteDeclaresAnOperation(unittest.TestCase):
@@ -28,6 +28,11 @@ class EveryRouteDeclaresAnOperation(unittest.TestCase):
     def test_every_declared_operation_is_used(self):
         used = {getattr(f, "_operation", None) for f in meshapp.app.view_functions.values()}
         self.assertEqual(set(authz.OPERATIONS) - used, set())
+
+    def test_the_only_open_api_route_is_agent_enrolment(self):
+        open_api = [r.rule for r in meshapp.app.url_map.iter_rules()
+                    if r.rule.startswith("/api/") and getattr(meshapp.app.view_functions[r.endpoint], "_operation", None) is None]
+        self.assertEqual(open_api, ["/api/agent/enrol"])
 
     def test_websocket_route_is_covered(self):
         self.assertEqual(meshapp.app.view_functions["desktop_ws"]._operation, "desktop.connect")
