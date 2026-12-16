@@ -4,6 +4,12 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+- The remote screen is now sent as H.264 video when the machine has `ffmpeg` (GPU encoding through VA-API where it works, otherwise x264) and the browser can decode it. Before, every change sent a full raw frame, which was seconds per update over a normal link. Machines without `ffmpeg`, and browsers without video decoding, keep the old raw mode. `MESHPILOT_H264=off` turns video off.
+
+### Fixed
+- A second screen request sent right after an update could be dropped, which stalled a client that asks again as soon as it has a picture.
+
 ## [0.5.5] - 2026-12-16
 
 Same as 0.5.4, whose release build failed on a flaky test (fixed). 0.5.4 never had binaries, so use this one.
