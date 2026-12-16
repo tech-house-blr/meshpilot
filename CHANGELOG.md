@@ -4,6 +4,8 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-16
+
 ### Added
 - On KDE Plasma, the screen now comes from KDE's own screen-cast feed instead of repeated screenshots. It runs at the screen's frame rate (about 50 fps in testing, against 11 to 14), is encoded as H.264 on the GPU where possible, and is pushed to the browser as it arrives. It shows no consent dialog and shares the whole screen. It needs Python 3 with GStreamer (PipeWire, H.264 encoder plugins) on the machine; without it the agent keeps the previous mode. Re-run `install-service` once so KDE trusts the agent for screen casting.
 
