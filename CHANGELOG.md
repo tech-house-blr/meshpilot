@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Fixed
+- The mouse cursor now shows on KDE. The 0.5.3 fix painted it into the screenshot, but it was too small to see once the page scaled the screen down. The agent now sends the cursor as a shape and the browser draws a full-size arrow.
+
 ## [0.5.3] - 2026-12-16
 
 ### Fixed

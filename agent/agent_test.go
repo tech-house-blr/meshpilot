@@ -345,3 +345,69 @@ func TestAnOpenAndCloseProbeIsNotLoggedAsAFailedLogin(t *testing.T) {
 		t.Errorf("a probe was logged: %q", buf.String())
 	}
 }
+
+type cursorlessScreen struct{ staticScreen }
+
+func (cursorlessScreen) LocalCursor() bool { return true }
+
+func setEncodings(c net.Conn, encs ...int32) {
+	b := []byte{2, 0, 0, 0}
+	binary.BigEndian.PutUint16(b[2:], uint16(len(encs)))
+	for _, e := range encs {
+		b = binary.BigEndian.AppendUint32(b, uint32(e))
+	}
+	c.Write(b)
+}
+
+func TestACursorShapeIsSentOnceToAClientThatAsksForOne(t *testing.T) {
+	addr := start(t, cursorlessScreen{}, &recordingInput{})
+	c, r, _ := dial(t, addr, tok())
+	handshake(t, c, r)
+	setEncodings(c, 0, -239)
+	request(c, 0, 0, 0, 8, 8)
+	head := make([]byte, 4)
+	io.ReadFull(r, head)
+	if head[0] != 0 || binary.BigEndian.Uint16(head[2:]) != 2 {
+		t.Fatalf("want a framebuffer update of 2 rectangles, got %v", head)
+	}
+	io.ReadFull(r, make([]byte, 12+8*8*4)) // the screen rectangle
+	rh := make([]byte, 12)
+	io.ReadFull(r, rh)
+	w, h := int(binary.BigEndian.Uint16(rh[4:])), int(binary.BigEndian.Uint16(rh[6:]))
+	if int32(binary.BigEndian.Uint32(rh[8:])) != -239 || w != len(arrowShape[0]) || h != len(arrowShape) {
+		t.Fatalf("bad cursor rectangle header %v", rh)
+	}
+	io.ReadFull(r, make([]byte, w*h*4+((w+7)/8)*h))
+	// the next request for an unchanged screen gets nothing: the shape is not repeated
+	request(c, 1, 0, 0, 8, 8)
+	c.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+	if n, _ := r.Read(make([]byte, 1)); n != 0 {
+		t.Fatal("the cursor shape was sent again")
+	}
+}
+
+func TestNoCursorShapeForAClientThatDidNotAsk(t *testing.T) {
+	addr := start(t, cursorlessScreen{}, &recordingInput{})
+	c, r, _ := dial(t, addr, tok())
+	handshake(t, c, r)
+	setEncodings(c, 0)
+	request(c, 0, 0, 0, 8, 8)
+	head := make([]byte, 4)
+	io.ReadFull(r, head)
+	if binary.BigEndian.Uint16(head[2:]) != 1 {
+		t.Fatalf("want 1 rectangle, got %d", binary.BigEndian.Uint16(head[2:]))
+	}
+}
+
+func TestOtherBackendsNeverGetACursorShape(t *testing.T) {
+	addr := start(t, staticScreen{}, &recordingInput{}) // its frames are assumed to carry their own pointer
+	c, r, _ := dial(t, addr, tok())
+	handshake(t, c, r)
+	setEncodings(c, 0, -239)
+	request(c, 0, 0, 0, 8, 8)
+	head := make([]byte, 4)
+	io.ReadFull(r, head)
+	if binary.BigEndian.Uint16(head[2:]) != 1 {
+		t.Fatalf("want 1 rectangle, got %d", binary.BigEndian.Uint16(head[2:]))
+	}
+}
