@@ -1103,6 +1103,14 @@ def _jti(grant):
         return None
 
 
+# ---------- agent installer (public: it is a script anyone could read; the secret is the one-time code) ----------
+@app.route("/install")
+def agent_installer():
+    r = send_file(os.path.join(BASE, "installer", "install.sh"), mimetype="text/plain", max_age=0)
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
 # ---------- installable app (public: no secrets) ----------
 @app.route("/manifest.webmanifest")
 def manifest():

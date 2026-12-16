@@ -59,7 +59,9 @@ P.machines = () => {
       const r = await post('/api/devices/enrol-code', {});
       if (!r.ok) { toast(r.error || 'Could not create a code'); return }
       const n = $('#dn'); n.hidden = false;
-      n.innerHTML = `On the machine, run <code>meshpilot-agent enrol --server ${esc(location.origin)} --code ${esc(r.code)}</code><br>The code works once and expires in ${Math.round(r.expires_in / 60)} minutes. The agent prints the server key it pinned: it should be <strong>${esc(r.server_fingerprint)}</strong>.`;
+      const cmd = `curl -fsSL ${location.origin}/install | sh -s -- --server ${location.origin} --code ${r.code}`;
+      n.innerHTML = `On the Linux machine, signed in to its desktop (not as root), run:<br><code id="dcmd">${esc(cmd)}</code> <button class="btn s" type="button" id="dcp">Copy</button><br>It downloads the agent, checks it, enrols it and starts it. The code works once and expires in ${Math.round(r.expires_in / 60)} minutes. The installer prints the server key it pinned: it should be <strong>${esc(r.server_fingerprint)}</strong>. The machine needs Tailscale; otherwise add <code>--addr IP</code>.`;
+      $('#dcp').onclick = () => navigator.clipboard && navigator.clipboard.writeText(cmd).then(() => toast('Command copied'), () => toast('Could not copy; select the text instead'));
     } catch (e) { if (e !== 0) toast('Could not create a code') } finally { $('#da').disabled = false }
   };
   $('#db').onclick = async e => {

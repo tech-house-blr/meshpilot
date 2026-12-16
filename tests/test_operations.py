@@ -10,8 +10,8 @@ json.dump({"secret_key": "test-secret", "password_hash": generate_password_hash(
 from meshpilot import app as meshapp, authz  # noqa: E402
 
 H = {"X-Requested-With": "MeshPilot"}
-# Routes that are public on purpose: the sign-in flow, the page shell and the installable-app files.
-PUBLIC = {"login", "logout", "index", "manifest", "service_worker", "favicon", "static", "agent_enrol"}
+# Routes that are public on purpose: the sign-in flow, the page shell and the installable-app files, agent enrolment and the agent installer script.
+PUBLIC = {"login", "logout", "index", "manifest", "service_worker", "favicon", "static", "agent_enrol", "agent_installer"}
 
 
 class EveryRouteDeclaresAnOperation(unittest.TestCase):
