@@ -4,6 +4,8 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-16
+
 ### Added
 - KDE Plasma on Wayland. The agent takes screenshots through KWin's own screenshot interface and sends mouse and keyboard through KWin's fake-input protocol, so there is no PipeWire and no consent prompt. KDE only offers those to a program whose desktop entry asks for them, so `install-service` writes `~/.local/share/applications/meshpilot-agent.desktop` (and `uninstall` removes it); the agent also writes it itself if it is missing. Keys follow a US keyboard layout, so letters, digits, punctuation, function and arrow keys work, and characters outside ASCII do not. GNOME is still not supported.
 

@@ -2,7 +2,7 @@
 
 This compares Mesh Pilot as it is today with the target described in the product review brief (a provider-independent, secure management plane for private infrastructure). It records what the code does now, checked against the source, not what the roadmap hopes for.
 
-Status values: `implemented`, `partial`, `missing`, `unsafe`, `unclear`, `not applicable yet`. Evidence points at files in the repository at version 0.5.1.
+Status values: `implemented`, `partial`, `missing`, `unsafe`, `unclear`, `not applicable yet`. Evidence points at files in the repository at version 0.5.2.
 
 ## Summary
 
