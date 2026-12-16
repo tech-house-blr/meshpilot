@@ -220,7 +220,7 @@ func (s *kwinScreen) Frame() (Frame, error) {
 	go func() { b, err := io.ReadAll(r); r.Close(); done <- result{b, err} }()
 	var meta map[string]dbus.Variant
 	call := s.bus.Object("org.kde.KWin", "/org/kde/KWin/ScreenShot2").Call("org.kde.KWin.ScreenShot2.CaptureWorkspace", 0,
-		map[string]dbus.Variant{"include-cursor": dbus.MakeVariant(true), "native-resolution": dbus.MakeVariant(false)}, dbus.UnixFD(w.Fd()))
+		map[string]dbus.Variant{"include-cursor": dbus.MakeVariant(false), "native-resolution": dbus.MakeVariant(false)}, dbus.UnixFD(w.Fd()))
 	w.Close()
 	if call.Err != nil {
 		<-done
@@ -364,6 +364,9 @@ func (s *kwinScreen) Key(sym uint32, down bool) {
 	s.w.send(s.fake, fiKeyboardKey, wb().u32(code).u32(1).b, -1)
 	s.held[sym] = h
 }
+
+// LocalCursor says the screenshots carry no pointer; the browser draws it (see cursor.go).
+func (s *kwinScreen) LocalCursor() bool { return true }
 
 func (s *kwinScreen) Clipboard(text string) { s.clip.Set(text) }
 

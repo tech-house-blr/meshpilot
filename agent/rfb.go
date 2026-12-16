@@ -16,6 +16,7 @@ import (
 const (
 	encRaw         = 0
 	encDesktopSize = -223
+	encCursor      = -239
 	maxCutText     = 1 << 20
 	tick           = 40 * time.Millisecond
 )
@@ -44,6 +45,8 @@ type session struct {
 	lastHash    [32]byte
 	haveHash    bool
 	forceFull   bool
+	wantCursor  bool // the client can draw a pointer from a shape we send
+	sendCursor  bool // the shape has not been sent since the client's format last changed
 }
 
 func newSession(conn net.Conn, r *bufio.Reader, c Capturer, i Injector, name string) *session {
@@ -131,7 +134,7 @@ func (s *session) readMessage() error {
 			return err
 		}
 		s.mu.Lock()
-		s.pf, s.forceFull = pf, true
+		s.pf, s.forceFull, s.sendCursor = pf, true, true
 		s.mu.Unlock()
 	case 2: // SetEncodings
 		b := make([]byte, 3)
@@ -143,14 +146,19 @@ func (s *session) readMessage() error {
 		if _, err := io.ReadFull(s.r, enc); err != nil {
 			return err
 		}
-		ds := false
+		ds, cur := false, false
 		for i := 0; i < n; i++ {
-			if int32(binary.BigEndian.Uint32(enc[4*i:])) == encDesktopSize {
+			switch int32(binary.BigEndian.Uint32(enc[4*i:])) {
+			case encDesktopSize:
 				ds = true
+			case encCursor:
+				cur = true
 			}
 		}
+		_, ours := s.cap.(localCursor)
 		s.mu.Lock()
 		s.desktopSize = ds
+		s.wantCursor, s.sendCursor = cur && ours, cur && ours
 		s.mu.Unlock()
 	case 3: // FramebufferUpdateRequest
 		b := make([]byte, 9)
@@ -215,6 +223,7 @@ func (s *session) maybeSend() error {
 	s.mu.Lock()
 	req := s.pending
 	pf, ds, force := s.pf, s.desktopSize, s.forceFull
+	cursor := s.wantCursor && s.sendCursor
 	s.mu.Unlock()
 	if req == nil {
 		return nil
@@ -234,13 +243,17 @@ func (s *session) maybeSend() error {
 	if resized && !ds {
 		return nil // client cannot follow a size change; keep the old size rather than corrupt the image
 	}
-	if req.incremental && !changed && !resized && !force {
+	if req.incremental && !changed && !resized && !force && !cursor {
 		return nil
 	}
 	var b bytes.Buffer
 	b.Write([]byte{0, 0})
+	rects := uint16(1)
+	if cursor {
+		rects = 2
+	}
 	if resized {
-		binary.Write(&b, binary.BigEndian, uint16(1))
+		binary.Write(&b, binary.BigEndian, rects)
 		binary.Write(&b, binary.BigEndian, [4]uint16{0, 0, uint16(f.W), uint16(f.H)})
 		binary.Write(&b, binary.BigEndian, int32(encDesktopSize))
 		s.sentW, s.sentH = f.W, f.H
@@ -249,15 +262,21 @@ func (s *session) maybeSend() error {
 		if w == 0 || h == 0 {
 			return nil
 		}
-		binary.Write(&b, binary.BigEndian, uint16(1))
+		binary.Write(&b, binary.BigEndian, rects)
 		binary.Write(&b, binary.BigEndian, [4]uint16{uint16(x), uint16(y), uint16(w), uint16(h)})
 		binary.Write(&b, binary.BigEndian, int32(encRaw))
 		b.Write(encodeRect(f, x, y, w, h, pf))
+	}
+	if cursor {
+		b.Write(cursorRect(pf))
 	}
 	if err := s.write(b.Bytes()); err != nil {
 		return err
 	}
 	s.mu.Lock()
+	if cursor {
+		s.sendCursor = false
+	}
 	s.pending, s.lastHash, s.haveHash, s.forceFull = nil, hash, true, false
 	s.mu.Unlock()
 	return nil
