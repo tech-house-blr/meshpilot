@@ -4,6 +4,8 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-16
+
 ### Fixed
 - On KDE the mouse cursor is now shown in the remote screen. The screenshots left it out and the browser draws none of its own, so it was invisible.
 
