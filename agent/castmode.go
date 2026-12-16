@@ -34,6 +34,7 @@ func (s *session) castEnded(err error) {
 	}
 	s.mu.Lock()
 	s.casting, s.forceFull = false, true
+	s.sendCursor = s.wantCursor // the screenshot mode draws the arrow again
 	s.mu.Unlock()
 }
 
@@ -67,7 +68,6 @@ func (s *session) runCast(vc videoCaster, w, h int) {
 			}
 			s.mu.Lock()
 			cursor := s.wantCursor && s.sendCursor
-			pf := s.pf
 			s.mu.Unlock()
 			var b bytes.Buffer
 			rects := uint16(1)
@@ -86,7 +86,7 @@ func (s *session) runCast(vc videoCaster, w, h int) {
 			binary.Write(&b, binary.BigEndian, flags)
 			b.Write(p)
 			if cursor {
-				b.Write(cursorRect(pf))
+				b.Write(emptyCursorRect())
 			}
 			if err := s.write(b.Bytes()); err != nil {
 				s.conn.Close()
