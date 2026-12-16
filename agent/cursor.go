@@ -60,3 +60,14 @@ func cursorRect(pf pixelFormat) []byte {
 	b = append(b, encodeRect(f, 0, 0, w, h, pf)...)
 	return append(b, mask...)
 }
+
+// emptyCursorRect is a cursor shape with no pixels. It tells the client to draw no pointer of its own, which is
+// right when the video already carries the real one.
+func emptyCursorRect() []byte {
+	var b []byte
+	b = binary.BigEndian.AppendUint16(b, 0)
+	b = binary.BigEndian.AppendUint16(b, 0)
+	b = binary.BigEndian.AppendUint16(b, 0)
+	b = binary.BigEndian.AppendUint16(b, 0)
+	return binary.BigEndian.AppendUint32(b, uint32(0xffffffff&encCursor))
+}

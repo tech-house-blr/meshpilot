@@ -22,7 +22,7 @@ import (
 const (
 	scStreamRegion = 4 // request on zkde_screencast_unstable_v1
 	scStreamClose  = 0 // request on the stream
-	scPointerHide  = 1 // the browser draws the pointer itself
+	scPointerEmbed = 2 // KDE paints the real pointer into the video, so its shape is always right
 )
 
 type kwinCast struct {
@@ -94,7 +94,7 @@ func (s *kwinScreen) StartCast(w, h int) (castStream, error) {
 			}
 		}
 	})
-	conn.send(id, scStreamRegion, wb().u32(c.stream).i32(0).i32(0).u32(uint32(w)).u32(uint32(h)).fixed(1).u32(scPointerHide).b, -1)
+	conn.send(id, scStreamRegion, wb().u32(c.stream).i32(0).i32(0).u32(uint32(w)).u32(uint32(h)).fixed(1).u32(scPointerEmbed).b, -1)
 	var n uint32
 	select {
 	case n = <-node:

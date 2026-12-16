@@ -5,6 +5,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ## [Unreleased]
 
 ### Fixed
+- In live video mode on KDE the pointer's shape now follows the remote machine (link hand, text bar, resize arrows, busy). KDE paints the real pointer into the video and the browser no longer draws a second, fixed arrow. The pointer therefore moves with the video rather than instantly. Screenshot mode and X11 still draw the fixed arrow in the browser.
+
+### Fixed
 - On a desktop the agent cannot serve (for example GNOME on Wayland), the service now stops with a clear message instead of restarting every five seconds. Run `install-service` again to pick up the change.
 
 ## [0.7.0] - 2026-12-16

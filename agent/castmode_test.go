@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/binary"
 	"errors"
+	"io"
 	"sync"
 	"testing"
 	"time"
@@ -150,4 +151,56 @@ func TestASlowClientSkipsToTheNextKeyframe(t *testing.T) {
 	if string(body[8:]) != string(idrPic) || binary.BigEndian.Uint32(body[4:]) != 1 {
 		t.Fatal("did not resume from the keyframe")
 	}
+}
+
+func (c *castScreen) LocalCursor() bool { return true }
+
+func TestLiveVideoCarriesTheRealPointerSoTheClientDrawsNone(t *testing.T) {
+	withCast(t, true)
+	st := &fakeStream{pk: make(chan []byte, 4), err: errors.New("helper died")}
+	st.pk <- idrPic
+	addr := start(t, &castScreen{testScreen: &testScreen{W: 64, H: 32}, st: st}, &recordingInput{})
+	c, r, _ := dial(t, addr, tok())
+	handshake(t, c, r)
+	setEncodings(c, encH264, encCursor, 0)
+	head := make([]byte, 4)
+	io.ReadFull(r, head)
+	if binary.BigEndian.Uint16(head[2:]) != 2 {
+		t.Fatalf("want a video rectangle and a cursor rectangle, got %d rectangles", binary.BigEndian.Uint16(head[2:]))
+	}
+	rh := make([]byte, 12)
+	io.ReadFull(r, rh)
+	hd := make([]byte, 8)
+	io.ReadFull(r, hd)
+	io.ReadFull(r, make([]byte, binary.BigEndian.Uint32(hd)))
+	cur := make([]byte, 12)
+	io.ReadFull(r, cur)
+	if w, h, e := binary.BigEndian.Uint16(cur[4:]), binary.BigEndian.Uint16(cur[6:]), int32(binary.BigEndian.Uint32(cur[8:])); e != encCursor || w != 0 || h != 0 {
+		t.Fatalf("cursor rectangle: %dx%d encoding %d, want an empty cursor", w, h, e)
+	}
+	// when the live video ends the plain screen mode takes over and the arrow comes back
+	close(st.pk)
+	request(c, 0, 0, 0, 64, 32)
+	deadline := time.Now().Add(4 * time.Second)
+	for time.Now().Before(deadline) {
+		io.ReadFull(r, head)
+		n := int(binary.BigEndian.Uint16(head[2:]))
+		sawArrow := false
+		for i := 0; i < n; i++ {
+			io.ReadFull(r, rh)
+			e := int32(binary.BigEndian.Uint32(rh[8:]))
+			w, h := int(binary.BigEndian.Uint16(rh[4:])), int(binary.BigEndian.Uint16(rh[6:]))
+			switch e {
+			case encRaw:
+				io.ReadFull(r, make([]byte, w*h*4))
+			case encCursor:
+				io.ReadFull(r, make([]byte, w*h*4+((w+7)/8)*h))
+				sawArrow = w > 0
+			}
+		}
+		if sawArrow {
+			return
+		}
+	}
+	t.Fatal("the arrow never came back after the live video ended")
 }
