@@ -3,6 +3,7 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -104,7 +105,11 @@ func main() {
 		var err error
 		cap, in, err = openScreen(*backend, *display)
 		if err != nil {
-			log.Fatalf("cannot open the screen: %v", err)
+			log.Printf("cannot open the screen: %v", err)
+			if errors.Is(err, errUnsupported) {
+				os.Exit(exitUnsupported)
+			}
+			os.Exit(1)
 		}
 	}
 	host, _ := os.Hostname()

@@ -5,6 +5,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -30,7 +31,7 @@ func TestInstallServiceWritesAUserUnitAndStartsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(path)
-	for _, want := range []string{"ExecStart=/home/u/.local/bin/meshpilot-agent --listen 100.64.0.5:5901 --state /home/u/.config/meshpilot-agent", "Restart=always", "WantedBy=default.target"} {
+	for _, want := range []string{"ExecStart=/home/u/.local/bin/meshpilot-agent --listen 100.64.0.5:5901 --state /home/u/.config/meshpilot-agent", "Restart=always", "RestartPreventExitStatus=78", "WantedBy=default.target"} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("unit lacks %q:\n%s", want, b)
 		}
@@ -50,5 +51,11 @@ func TestInstallServiceCanEnableWithoutStarting(t *testing.T) {
 	}
 	if got := (*calls)[1]; got != "systemctl --user enable meshpilot-agent.service" {
 		t.Errorf("got %s", got)
+	}
+}
+
+func TestAnUnsupportedDesktopIsNotRetried(t *testing.T) {
+	if !strings.Contains(unitText("/x", "127.0.0.1:1", "/s"), "RestartPreventExitStatus="+strconv.Itoa(exitUnsupported)) {
+		t.Fatal("the unit must not restart the agent after it reports an unsupported desktop")
 	}
 }

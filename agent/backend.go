@@ -1,5 +1,7 @@
 package main
 
+import "errors"
+
 // Frame is one captured screen image: W*H pixels, 4 bytes each in R,G,B,A order.
 type Frame struct {
 	W, H int
@@ -21,3 +23,10 @@ type Injector interface {
 	// Clipboard receives text sent from the browser.
 	Clipboard(text string)
 }
+
+// errUnsupported marks a desktop this agent cannot serve at all, as opposed to one that is not ready yet. Starting
+// again would only fail the same way, so the service stops instead of restarting.
+var errUnsupported = errors.New("unsupported desktop")
+
+// exitUnsupported is the exit status for errUnsupported (EX_CONFIG); the service unit does not restart on it.
+const exitUnsupported = 78
