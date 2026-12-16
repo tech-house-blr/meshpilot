@@ -61,6 +61,12 @@ var version = "dev"
 func main() {
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
+		case "install-service":
+			installServiceCommand(os.Args[2:])
+			return
+		case "uninstall":
+			uninstallCommand(os.Args[2:])
+			return
 		case "version", "--version", "-version":
 			fmt.Println("meshpilot-agent", version)
 			return
