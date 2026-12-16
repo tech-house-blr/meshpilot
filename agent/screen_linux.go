@@ -30,6 +30,9 @@ func openScreen(kind, display string) (Capturer, Injector, error) {
 		switch {
 		case os.Getenv("WAYLAND_DISPLAY") != "" || (display != "" && display[0] != ':'):
 			kind = "wayland"
+			if onKDE() {
+				kind = "kde"
+			}
 		case os.Getenv("DISPLAY") != "" || display != "":
 			kind = "x11"
 		default:
@@ -46,11 +49,14 @@ func openScreen(kind, display string) (Capturer, Injector, error) {
 		}
 		log.Printf("screen: X11 display %s", d)
 		s, err = newX11(d)
+	case "kde":
+		log.Printf("screen: KDE Plasma (KWin screenshot and fake input)")
+		s, err = newKwin(display)
 	case "wayland":
 		log.Printf("screen: Wayland (wlroots protocols)")
 		s, err = newWlroots(display)
 	default:
-		return nil, nil, fmt.Errorf("unknown backend %q (use auto, x11 or wayland)", kind)
+		return nil, nil, fmt.Errorf("unknown backend %q (use auto, x11, wayland or kde)", kind)
 	}
 	if err != nil {
 		return nil, nil, err

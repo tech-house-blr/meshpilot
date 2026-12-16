@@ -4,7 +4,11 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+- KDE Plasma on Wayland. The agent takes screenshots through KWin's own screenshot interface and sends mouse and keyboard through KWin's fake-input protocol, so there is no PipeWire and no consent prompt. KDE only offers those to a program whose desktop entry asks for them, so `install-service` writes `~/.local/share/applications/meshpilot-agent.desktop` (and `uninstall` removes it); the agent also writes it itself if it is missing. Keys follow a US keyboard layout, so letters, digits, punctuation, function and arrow keys work, and characters outside ASCII do not. GNOME is still not supported.
+
 ### Changed
+- A connection that opens and closes without sending anything (the server's online check) is no longer logged by the agent as a failed login.
 - Agents now show whether they are really there. The Agents table checks each enrolled agent's address (it opens the port and closes it, sending nothing) and shows online or not answering, instead of calling everything that is enrolled "active". Connect only appears for agents that answer. When a connection fails, the page asks the server why and says it plainly: not answering at ADDRESS (with the command to check the service), revoked, or refused.
 
 ## [0.5.1] - 2026-12-16

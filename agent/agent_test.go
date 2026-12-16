@@ -8,7 +8,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -327,5 +329,19 @@ func TestRemovingTheIdentityStopsEverything(t *testing.T) {
 	id = nil // what `unenrol` does to the file
 	if _, _, r := dial(t, ln.Addr().String(), tok()); r != "ERR" {
 		t.Fatalf("after: %q, want ERR", r)
+	}
+}
+
+func TestAnOpenAndCloseProbeIsNotLoggedAsAFailedLogin(t *testing.T) {
+	var buf strings.Builder
+	log.SetOutput(&buf)
+	defer log.SetOutput(os.Stderr)
+	a, b := net.Pipe()
+	done := make(chan struct{})
+	go func() { serveConn(b, nil, NewReplay(), nil, nil, "x"); close(done) }()
+	a.Close()
+	<-done
+	if buf.Len() != 0 {
+		t.Errorf("a probe was logged: %q", buf.String())
 	}
 }

@@ -81,6 +81,11 @@ func installServiceCommand(args []string) {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if onKDE() || haveKwin() {
+		if _, err := ensureKwinEntry(exe); err != nil {
+			log.Printf("warning: could not write the KDE desktop entry (%v); the screen will not work on KDE until it exists", err)
+		}
+	}
 	path, err := installService(exe, *listen, *state, true)
 	if err != nil {
 		log.Fatalf("could not install the service: %v", err)
@@ -95,6 +100,7 @@ func uninstallCommand(args []string) {
 	state := fs.String("state", defaultStateDir(), "folder holding the agent's identity")
 	fs.Parse(args)
 	var problems []error
+	removeKwinEntry()
 	if dir, err := unitDir(); err == nil {
 		path := filepath.Join(dir, "meshpilot-agent.service")
 		if _, err := os.Stat(path); err == nil {

@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"os"
@@ -15,6 +16,12 @@ import (
 func serveConn(conn net.Conn, load func() (*Identity, error), replay *Replay, c Capturer, i Injector, name string) {
 	defer conn.Close()
 	r := bufio.NewReader(conn)
+	// A connection that closes without sending anything is the server checking that the agent is up. It asks for
+	// nothing, so it is not logged as a failed login.
+	conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := r.Peek(1); err == io.EOF {
+		return
+	}
 	claims, err := checkPreamble(r, conn, load, replay, 5*time.Second, func(t time.Time) { conn.SetDeadline(t) })
 	if err != nil {
 		log.Printf("%s: rejected: %v", conn.RemoteAddr(), err)
