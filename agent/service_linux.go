@@ -69,12 +69,14 @@ func installService(exe, listen, state string, start bool) (string, error) {
 
 func installServiceCommand(args []string) {
 	fs := flag.NewFlagSet("install-service", flag.ExitOnError)
-	listen := fs.String("listen", "", "address to listen on, normally this machine's Tailscale address and port, such as 100.64.0.5:5901")
+	listen := fs.String("listen", "", "address to listen on (default: this machine's Tailscale address, port 5901)")
 	state := fs.String("state", defaultStateDir(), "folder holding the agent's identity")
 	fs.Parse(args)
-	if *listen == "" {
-		log.Fatal("usage: meshpilot-agent install-service --listen ADDR:PORT")
+	own, err := ownAddress(*listen)
+	if err != nil {
+		log.Fatal(err)
 	}
+	*listen = own
 	exe, err := os.Executable()
 	if err != nil {
 		log.Fatal(err)
