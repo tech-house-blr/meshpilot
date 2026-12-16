@@ -1,0 +1,68 @@
+name: Agent release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  agent:
+    name: Build and publish agent binaries
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: agent/go.mod
+          cache-dependency-path: agent/go.sum
+
+      - name: Install test tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb labwc lxterminal
+
+      - name: Vet and test
+        working-directory: agent
+        run: |
+          go vet ./...
+          go test -count=1 ./...
+
+      - name: Build static binaries
+        working-directory: agent
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          mkdir -p ../dist
+          for arch in amd64 arm64; do
+            GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=${GITHUB_REF_NAME#v}" \
+              -o ../dist/meshpilot-agent-linux-$arch .
+          done
+
+      - name: Checksums
+        working-directory: dist
+        run: |
+          sha256sum meshpilot-agent-linux-* > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/meshpilot-agent-linux-*
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # The release is created by hand with the changelog as its body; create a bare one only if none exists.
+          gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1 || gh release create "${GITHUB_REF_NAME}" --title "${GITHUB_REF_NAME}" --notes ""
+          gh release upload "${GITHUB_REF_NAME}" dist/meshpilot-agent-linux-* dist/SHA256SUMS --clobber
