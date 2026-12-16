@@ -341,8 +341,9 @@ func TestAnOpenAndCloseProbeIsNotLoggedAsAFailedLogin(t *testing.T) {
 	go func() { serveConn(b, nil, NewReplay(), nil, nil, "x"); close(done) }()
 	a.Close()
 	<-done
-	if buf.Len() != 0 {
-		t.Errorf("a probe was logged: %q", buf.String())
+	// other tests' connections may log into the same logger, so look only for a rejected login
+	if strings.Contains(buf.String(), "rejected") {
+		t.Errorf("a probe was logged as a failed login: %q", buf.String())
 	}
 }
 
