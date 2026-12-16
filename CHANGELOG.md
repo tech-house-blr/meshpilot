@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+- Release builds of the agent. Pushing a version tag builds static Linux binaries (amd64 and arm64) in CI after running the agent's tests, and attaches them to the release with a `SHA256SUMS` file and a GitHub build-provenance attestation (check with `gh attestation verify`). `meshpilot-agent --version` prints the version. The agent now builds on macOS and Windows too, but only Linux has a screen backend, so only Linux binaries are published.
+
 ## [0.5.0] - 2026-12-15
 
 ### Added

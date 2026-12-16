@@ -55,9 +55,15 @@ func unenrolCommand(args []string) {
 	fmt.Println("Identity removed. This agent now refuses every connection until it is enrolled again.")
 }
 
+// version is set at build time (-ldflags "-X main.version=...") for releases.
+var version = "dev"
+
 func main() {
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
+		case "version", "--version", "-version":
+			fmt.Println("meshpilot-agent", version)
+			return
 		case "enrol":
 			enrolCommand(os.Args[2:])
 			return
