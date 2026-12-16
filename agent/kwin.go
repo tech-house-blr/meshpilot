@@ -220,7 +220,7 @@ func (s *kwinScreen) Frame() (Frame, error) {
 	go func() { b, err := io.ReadAll(r); r.Close(); done <- result{b, err} }()
 	var meta map[string]dbus.Variant
 	call := s.bus.Object("org.kde.KWin", "/org/kde/KWin/ScreenShot2").Call("org.kde.KWin.ScreenShot2.CaptureWorkspace", 0,
-		map[string]dbus.Variant{"include-cursor": dbus.MakeVariant(false), "native-resolution": dbus.MakeVariant(false)}, dbus.UnixFD(w.Fd()))
+		map[string]dbus.Variant{"include-cursor": dbus.MakeVariant(true), "native-resolution": dbus.MakeVariant(false)}, dbus.UnixFD(w.Fd()))
 	w.Close()
 	if call.Err != nil {
 		<-done
