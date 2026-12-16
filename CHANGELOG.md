@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Fixed
+- On a desktop the agent cannot serve (for example GNOME on Wayland), the service now stops with a clear message instead of restarting every five seconds. Run `install-service` again to pick up the change.
+
 ## [0.7.0] - 2026-12-16
 
 ### Added

@@ -39,6 +39,7 @@ Description=MeshPilot agent
 ExecStart=%s --listen %s --state %s
 Restart=always
 RestartSec=5
+RestartPreventExitStatus=78
 
 [Install]
 WantedBy=default.target

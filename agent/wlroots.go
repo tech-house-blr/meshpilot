@@ -112,7 +112,7 @@ func newWlroots(display string) (*wlrScreen, error) {
 	}
 	if s.scMgr, _ = bind("zwlr_screencopy_manager_v1", 1); s.scMgr == 0 || s.output == 0 {
 		w.Close()
-		return nil, errors.New("this compositor does not support wlr-screencopy (KDE and GNOME need the desktop-portal backend)")
+		return nil, fmt.Errorf("%w: this compositor does not support wlr-screencopy, and GNOME is not supported yet", errUnsupported)
 	}
 	s.vpMgr, s.vpVer = bind("zwlr_virtual_pointer_manager_v1", 2)
 	s.vk, v = bind("zwp_virtual_keyboard_manager_v1", 1)
