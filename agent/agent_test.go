@@ -97,7 +97,7 @@ func handshake(t *testing.T, c net.Conn, r *bufio.Reader) (w, h int) {
 }
 
 func request(c net.Conn, inc byte, x, y, w, h int) {
-	b := []byte{3, inc, 0, 0, 0, 0, 0, 0, 0, 0, 0}
+	b := []byte{3, inc, 0, 0, 0, 0, 0, 0, 0, 0}
 	binary.BigEndian.PutUint16(b[2:], uint16(x))
 	binary.BigEndian.PutUint16(b[4:], uint16(y))
 	binary.BigEndian.PutUint16(b[6:], uint16(w))

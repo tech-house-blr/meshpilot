@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"sync"
 	"time"
@@ -47,6 +48,12 @@ type session struct {
 	forceFull   bool
 	wantCursor  bool // the client can draw a pointer from a shape we send
 	sendCursor  bool // the shape has not been sent since the client's format last changed
+
+	wantH264 bool         // the client can decode H.264 and this machine can encode it
+	enc      frameEncoder // the running encoder, made on first use and again after a resize
+	encW     int
+	encH     int
+	encFresh bool // the next picture is the first of a new stream
 }
 
 func newSession(conn net.Conn, r *bufio.Reader, c Capturer, i Injector, name string) *session {
@@ -110,6 +117,7 @@ func (s *session) serve() error {
 	}
 	done := make(chan struct{})
 	defer close(done)
+	defer s.stopEncoder()
 	go s.updater(done)
 	for {
 		if err := s.readMessage(); err != nil {
@@ -146,17 +154,21 @@ func (s *session) readMessage() error {
 		if _, err := io.ReadFull(s.r, enc); err != nil {
 			return err
 		}
-		ds, cur := false, false
+		ds, cur, vid := false, false, false
 		for i := 0; i < n; i++ {
 			switch int32(binary.BigEndian.Uint32(enc[4*i:])) {
 			case encDesktopSize:
 				ds = true
 			case encCursor:
 				cur = true
+			case encH264:
+				vid = true
 			}
 		}
 		_, ours := s.cap.(localCursor)
+		vid = vid && h264Usable()
 		s.mu.Lock()
+		s.wantH264 = vid
 		s.desktopSize = ds
 		s.wantCursor, s.sendCursor = cur && ours, cur && ours
 		s.mu.Unlock()
@@ -257,6 +269,18 @@ func (s *session) maybeSend() error {
 		binary.Write(&b, binary.BigEndian, [4]uint16{0, 0, uint16(f.W), uint16(f.H)})
 		binary.Write(&b, binary.BigEndian, int32(encDesktopSize))
 		s.sentW, s.sentH = f.W, f.H
+	} else if payload, ok := s.encodeVideo(f); ok {
+		binary.Write(&b, binary.BigEndian, rects)
+		binary.Write(&b, binary.BigEndian, [4]uint16{0, 0, uint16(f.W), uint16(f.H)})
+		binary.Write(&b, binary.BigEndian, int32(encH264))
+		flags := uint32(0)
+		if s.encFresh {
+			flags = 1 // start a new decoder: the stream begins with a keyframe
+		}
+		binary.Write(&b, binary.BigEndian, uint32(len(payload)))
+		binary.Write(&b, binary.BigEndian, flags)
+		b.Write(payload)
+		s.encFresh = false
 	} else {
 		x, y, w, h := clip(req, f.W, f.H)
 		if w == 0 || h == 0 {
@@ -270,6 +294,11 @@ func (s *session) maybeSend() error {
 	if cursor {
 		b.Write(cursorRect(pf))
 	}
+	// The request is answered once the update is built. Clearing it only after the write could erase the client's
+	// next request, which a fast client sends as soon as it has this update.
+	s.mu.Lock()
+	s.pending = nil
+	s.mu.Unlock()
 	if err := s.write(b.Bytes()); err != nil {
 		return err
 	}
@@ -277,7 +306,7 @@ func (s *session) maybeSend() error {
 	if cursor {
 		s.sendCursor = false
 	}
-	s.pending, s.lastHash, s.haveHash, s.forceFull = nil, hash, true, false
+	s.lastHash, s.haveHash, s.forceFull = hash, true, false
 	s.mu.Unlock()
 	return nil
 }
@@ -295,4 +324,47 @@ func clip(r *updateRequest, w, h int) (x, y, cw, ch int) {
 		ch = h - y
 	}
 	return
+}
+
+// encodeVideo returns the next H.264 picture of the screen, or false when this client gets plain pixels instead:
+// it cannot decode video, or the encoder failed (it then stays off for the rest of the session).
+func (s *session) encodeVideo(f Frame) ([]byte, bool) {
+	s.mu.Lock()
+	want := s.wantH264
+	s.mu.Unlock()
+	if !want {
+		return nil, false
+	}
+	if s.enc != nil && (s.encW != f.W || s.encH != f.H) {
+		s.stopEncoder()
+	}
+	if s.enc == nil {
+		e, err := newH264(f.W, f.H)
+		if err != nil {
+			s.giveUpOnVideo(err)
+			return nil, false
+		}
+		s.enc, s.encW, s.encH, s.encFresh = e, f.W, f.H, true
+	}
+	p, err := s.enc.Encode(f.Pix)
+	if err != nil {
+		s.giveUpOnVideo(err)
+		return nil, false
+	}
+	return p, true
+}
+
+func (s *session) giveUpOnVideo(err error) {
+	log.Printf("%v: H.264 stopped (%v); sending plain pixels", s.conn.RemoteAddr(), err)
+	s.stopEncoder()
+	s.mu.Lock()
+	s.wantH264, s.forceFull = false, true
+	s.mu.Unlock()
+}
+
+func (s *session) stopEncoder() {
+	if s.enc != nil {
+		s.enc.Close()
+		s.enc = nil
+	}
 }
