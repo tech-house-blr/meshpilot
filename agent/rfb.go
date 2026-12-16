@@ -54,6 +54,10 @@ type session struct {
 	encW     int
 	encH     int
 	encFresh bool // the next picture is the first of a new stream
+
+	done      <-chan struct{}
+	casting   bool // live video is being pushed; screenshot updates are paused
+	castTried bool
 }
 
 func newSession(conn net.Conn, r *bufio.Reader, c Capturer, i Injector, name string) *session {
@@ -116,6 +120,7 @@ func (s *session) serve() error {
 		return err
 	}
 	done := make(chan struct{})
+	s.done = done
 	defer close(done)
 	defer s.stopEncoder()
 	go s.updater(done)
@@ -155,6 +160,7 @@ func (s *session) readMessage() error {
 			return err
 		}
 		ds, cur, vid := false, false, false
+		var asked bool
 		for i := 0; i < n; i++ {
 			switch int32(binary.BigEndian.Uint32(enc[4*i:])) {
 			case encDesktopSize:
@@ -162,7 +168,7 @@ func (s *session) readMessage() error {
 			case encCursor:
 				cur = true
 			case encH264:
-				vid = true
+				vid, asked = true, true
 			}
 		}
 		_, ours := s.cap.(localCursor)
@@ -172,6 +178,7 @@ func (s *session) readMessage() error {
 		s.desktopSize = ds
 		s.wantCursor, s.sendCursor = cur && ours, cur && ours
 		s.mu.Unlock()
+		s.maybeStartCast(asked)
 	case 3: // FramebufferUpdateRequest
 		b := make([]byte, 9)
 		if _, err := io.ReadFull(s.r, b); err != nil {
@@ -236,8 +243,9 @@ func (s *session) maybeSend() error {
 	req := s.pending
 	pf, ds, force := s.pf, s.desktopSize, s.forceFull
 	cursor := s.wantCursor && s.sendCursor
+	casting := s.casting
 	s.mu.Unlock()
-	if req == nil {
+	if req == nil || casting {
 		return nil
 	}
 	f, err := s.cap.Frame()

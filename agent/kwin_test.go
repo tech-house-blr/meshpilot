@@ -65,7 +65,7 @@ func TestKwinDesktopEntryIsWrittenOnceAndNamesThePrograms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Exec=/home/u/.local/bin/meshpilot-agent\n", "X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2", "X-KDE-Wayland-Interfaces=org_kde_kwin_fake_input", "NoDisplay=true"} {
+	for _, want := range []string{"Exec=/home/u/.local/bin/meshpilot-agent\n", "X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2", "X-KDE-Wayland-Interfaces=org_kde_kwin_fake_input,zkde_screencast_unstable_v1", "NoDisplay=true"} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("entry lacks %q", want)
 		}

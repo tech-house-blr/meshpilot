@@ -27,7 +27,7 @@ const kwinDesktopID = "meshpilot-agent.desktop"
 func desktopEntry(exe string) string {
 	return "[Desktop Entry]\nType=Application\nName=MeshPilot agent\nComment=Shows this screen to your MeshPilot server and accepts its input\n" +
 		"Exec=" + exe + "\nNoDisplay=true\nTerminal=false\n" +
-		"X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2\nX-KDE-Wayland-Interfaces=org_kde_kwin_fake_input\n"
+		"X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2\nX-KDE-Wayland-Interfaces=org_kde_kwin_fake_input,zkde_screencast_unstable_v1\n"
 }
 
 func applicationsDir() (string, error) {
@@ -91,11 +91,12 @@ func onKDE() bool {
 }
 
 type kwinScreen struct {
-	bus   *dbus.Conn
-	w     *wlConn
-	fake  uint32
-	clip  clipboardSetter
-	start time.Time
+	bus     *dbus.Conn
+	display string
+	w       *wlConn
+	fake    uint32
+	clip    clipboardSetter
+	start   time.Time
 
 	mu      sync.Mutex
 	buttons uint8
@@ -128,6 +129,7 @@ func newKwin(display string) (*kwinScreen, error) {
 	if disp == "" {
 		disp = os.Getenv("WAYLAND_DISPLAY")
 	}
+	s.display = disp
 	s.clip = newClipboard("wayland", disp)
 
 	// KWin reads new desktop entries a moment after they appear, so the first run after install retries.
