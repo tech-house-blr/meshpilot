@@ -4,6 +4,10 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.5.5] - 2026-12-16
+
+Same as 0.5.4, whose release build failed on a flaky test (fixed). 0.5.4 never had binaries, so use this one.
+
 ## [0.5.4] - 2026-12-16
 
 ### Fixed
