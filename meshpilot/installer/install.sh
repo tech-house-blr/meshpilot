@@ -6,7 +6,7 @@
 set -eu
 
 REPO="tech-house-blr/meshpilot"
-SERVER=""; CODE=""; ADDR=""; NAME=""; BASE=""; ALLOW_ROOT=0; PORT=5901; VERSION="latest"
+SERVER=""; CODE=""; ADDR=""; NAME=""; BASE=""; ALLOW_ROOT=0; VERSION="latest"
 
 die() { echo "meshpilot-install: $*" >&2; exit 1; }
 
@@ -46,12 +46,9 @@ if [ -z "$BASE" ]; then
   else BASE="https://github.com/$REPO/releases/download/v${VERSION#v}"; fi
 fi
 
-# Where this machine can be reached: its Tailscale address, unless one was given.
-if [ -z "$ADDR" ]; then
-  if command -v tailscale >/dev/null 2>&1; then ADDR="$(tailscale ip -4 2>/dev/null | head -n 1 || true)"; fi
-  [ -n "$ADDR" ] || die "could not find a Tailscale address; install Tailscale or pass --addr IP"
-fi
-case "$ADDR" in *:*) ;; *) ADDR="$ADDR:$PORT" ;; esac
+# The agent works out this machine's Tailscale address itself unless --addr is given.
+if [ -n "$ADDR" ]; then set -- --addr "$ADDR"; else set --; fi
+if [ -n "$NAME" ]; then set -- "$@" --name "$NAME"; fi
 
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 FILE="meshpilot-agent-linux-$ARCH"
@@ -72,9 +69,8 @@ fi
 DEST="${XDG_BIN_HOME:-$HOME/.local/bin}"; mkdir -p "$DEST"
 install -m 0755 "$TMP/$FILE" "$DEST/meshpilot-agent.new" && mv -f "$DEST/meshpilot-agent.new" "$DEST/meshpilot-agent"
 
-if [ -n "$NAME" ]; then set -- --name "$NAME"; else set --; fi
-"$DEST/meshpilot-agent" enrol --server "$SERVER" --code "$CODE" --addr "$ADDR" "$@"
-"$DEST/meshpilot-agent" install-service --listen "$ADDR"
+"$DEST/meshpilot-agent" enrol --server "$SERVER" --code "$CODE" "$@"
+if [ -n "$ADDR" ]; then "$DEST/meshpilot-agent" install-service --listen "$ADDR"; else "$DEST/meshpilot-agent" install-service; fi
 
 echo
 echo "Done. It should appear as active under Agents on the Machines page. Compare the fingerprint above with the one shown there."

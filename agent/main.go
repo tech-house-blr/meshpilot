@@ -31,13 +31,17 @@ func enrolCommand(args []string) {
 	code := fs.String("code", "", "one-time enrolment code from the Machines page")
 	host, _ := os.Hostname()
 	name := fs.String("name", strings.TrimSpace(host), "name to show for this machine")
-	addr := fs.String("addr", "", "address the server will reach this agent on, such as 100.64.0.5:5901")
+	addr := fs.String("addr", "", "address the server will reach this agent on, such as 100.64.0.5:5901 (default: this machine's Tailscale address)")
 	state := fs.String("state", defaultStateDir(), "folder for the agent's identity")
 	fs.Parse(args)
 	if *server == "" || *code == "" {
 		log.Fatal("usage: meshpilot-agent enrol --server URL --code CODE [--name NAME] [--addr HOST:PORT]")
 	}
-	id, err := enrol(*server, *code, *name, *addr, *state, nil)
+	own, err := ownAddress(*addr)
+	if err != nil {
+		log.Fatal(err)
+	}
+	id, err := enrol(*server, *code, *name, own, *state, nil)
 	if err != nil {
 		log.Fatalf("enrolment failed: %v", err)
 	}
