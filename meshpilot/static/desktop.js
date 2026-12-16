@@ -1,5 +1,17 @@
 /* Remote desktop: noVNC client over an authenticated WebSocket to wayvnc on the Pi. */
 let RFBC = null, rfb = null;
+// After a failed connection to an agent, ask the server what it can see and say so plainly.
+async function agentWhy(id, st) {
+  st('Could not connect. Checking why...');
+  try {
+    const r = await (await fetch('/api/devices', { credentials: 'same-origin' })).json();
+    const d = (r.devices || []).find(x => x.id == id);
+    if (!d) st('This agent is not on the server any more. See Activity.');
+    else if (!d.active) st(`${d.name} was revoked, so the server will not connect to it. Enrol it again to use it.`);
+    else if (!d.online) st(`${d.name} is not answering at ${d.addr}. Check that the agent is running there: systemctl --user status meshpilot-agent`);
+    else st(`${d.name} answered, but the connection was refused or dropped. See Activity for the reason.`);
+  } catch (e) { st('Could not connect, and could not ask the server why. See Activity.') }
+}
 function desktopStop() { if (rfb) { try { rfb.disconnect() } catch (e) {} rfb = null } }
 addEventListener('hashchange', () => { if (location.hash.slice(1).split('?')[0] != 'desktop') desktopStop() });
 P.desktop = () => {
@@ -35,7 +47,7 @@ P.desktop = () => {
       rfb = new RFBC(scr, `${proto}://${location.host}${agent ? '/ws/machine/' + encodeURIComponent(agent) : '/ws/desktop'}`);
       rfb.scaleViewport = true; rfb.resizeSession = false; rfb.viewOnly = true; rfb.clipViewport = false;
       rfb.addEventListener('connect', () => { sizeFromFb(); setTimeout(sizeFromFb, 300); ui(true); setCtl(false); st('Connected, view-only. Turn Control on to use mouse and keyboard.') });
-      rfb.addEventListener('disconnect', e => { rfb = null; ui(false); st(e.detail.clean ? 'Disconnected.' : agent ? 'Could not stay connected. The machine may be offline, the agent revoked, or you may not be allowed. See Activity.' : 'Connection lost.') });
+      rfb.addEventListener('disconnect', e => { rfb = null; ui(false); if (e.detail.clean) st('Disconnected.'); else if (agent) agentWhy(agent, st); else st('Connection lost.') });
       rfb.addEventListener('desktopname', () => sizeFromFb()); rfb.addEventListener('clipboard', e => { navigator.clipboard && navigator.clipboard.writeText(e.detail.text).then(() => $('#dcm').textContent = `${who[0].toUpperCase() + who.slice(1)} clipboard copied to yours.`, () => {}) });
     } catch (e) { if (e !== 0) st('Could not connect: ' + (e.message || e)) }
   }

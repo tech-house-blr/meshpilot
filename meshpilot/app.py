@@ -7,7 +7,7 @@ from .audit import AuditLog
 from .sessions import SessionStore, IDLE_SECONDS, MAX_SECONDS
 from .throttle import LoginThrottle
 from .devices import DeviceStore, ServerIdentity, CODE_TTL
-from .agentlink import AgentError, agent_for, open_agent, parse_addr
+from .agentlink import AgentError, agent_for, open_agent, parse_addr, probe_all
 from flask import Flask, g, jsonify, render_template, send_file, request, session, redirect, url_for, abort
 from flask.sessions import SecureCookieSessionInterface
 from werkzeug.security import check_password_hash
@@ -885,7 +885,9 @@ def fs_upload():
 @app.route("/api/devices")
 @api("devices.view")
 def devices_list():
-    out = [{k: v for k, v in d.items() if k != "pubkey"} for d in devices.listing()]
+    devs = devices.listing()
+    up = probe_all(devs)
+    out = [dict({k: v for k, v in d.items() if k != "pubkey"}, online=up.get(d["id"], False)) for d in devs]
     return jsonify(devices=out, server_fingerprint=identity.fingerprint)
 
 

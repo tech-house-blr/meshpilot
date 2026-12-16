@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Changed
+- Agents now show whether they are really there. The Agents table checks each enrolled agent's address (it opens the port and closes it, sending nothing) and shows online or not answering, instead of calling everything that is enrolled "active". Connect only appears for agents that answer. When a connection fails, the page asks the server why and says it plainly: not answering at ADDRESS (with the command to check the service), revoked, or refused.
+
 ## [0.5.1] - 2026-12-16
 
 ### Added

@@ -72,3 +72,24 @@ def agent_for(machine_addresses, devs):
         if host in wanted:
             return d
     return None
+
+
+def probe(device, timeout=1.0):
+    """Is anything listening at this agent's address right now? Opens the port and closes it without sending
+    anything, so it asks nothing of the agent and cannot start a session."""
+    try:
+        host, port = parse_addr(device["addr"])
+        socket.create_connection((host, port), timeout=timeout).close()
+        return True
+    except (AgentError, OSError):
+        return False
+
+
+def probe_all(devs, timeout=1.0):
+    """{device id: online?} for the active devices, probed at the same time so one dead machine costs one timeout."""
+    from concurrent.futures import ThreadPoolExecutor
+    act = [d for d in devs if d.get("active")]
+    if not act:
+        return {}
+    with ThreadPoolExecutor(max_workers=min(16, len(act))) as ex:
+        return dict(zip((d["id"] for d in act), ex.map(lambda d: probe(d, timeout), act)))

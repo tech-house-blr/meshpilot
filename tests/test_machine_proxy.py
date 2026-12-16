@@ -9,7 +9,7 @@ json.dump({"secret_key": "test-secret", "password_hash": generate_password_hash(
            "session_idle_seconds": 3600}, open(os.path.join(_state.name, "config.json"), "w"))
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey  # noqa: E402
 from meshpilot import app as meshapp, authz, connectors  # noqa: E402
-from meshpilot.agentlink import AgentError, agent_for, open_agent, parse_addr  # noqa: E402
+from meshpilot.agentlink import AgentError, agent_for, open_agent, parse_addr, probe, probe_all  # noqa: E402
 
 
 def fake_agent(reply=b"OK\n", seen=None):
@@ -119,6 +119,20 @@ class Gate(unittest.TestCase):
         self.assertEqual(meshapp._agent_link(res, meshapp.devices.listing())["can_connect"], False)
         meshapp.devices.revoke(self.dev["id"])                              # a revoked agent offers no button at all
         self.assertEqual(meshapp._agent_link(res, meshapp.devices.listing()), {"agent": None, "can_connect": False})
+
+    def test_probe_sees_a_listening_port_and_a_dead_one_without_sending_anything(self):
+        import socket
+        srv = socket.socket(); srv.bind(("127.0.0.1", 0)); srv.listen(1)
+        up = {"id": "a", "active": True, "addr": "127.0.0.1:%d" % srv.getsockname()[1]}
+        srv.settimeout(2); 
+        self.assertTrue(probe(up))
+        c, _ = srv.accept(); c.settimeout(1)
+        self.assertEqual(c.recv(10), b"")                       # it closed without sending a byte
+        srv.close()
+        self.assertFalse(probe(up))                              # nothing listens there any more
+        self.assertFalse(probe({"id": "b", "active": True, "addr": "8.8.8.8:5901"}))   # outside the allowed ranges
+        dead = {"id": "c", "active": True, "addr": "127.0.0.1:1"}
+        self.assertEqual(probe_all([up, dead, {"id": "r", "active": False, "addr": "127.0.0.1:1"}]), {"a": False, "c": False})
 
     def test_the_route_is_declared_and_controls(self):
         self.assertEqual(meshapp.app.view_functions["machine_ws"]._operation, "machines.connect")
