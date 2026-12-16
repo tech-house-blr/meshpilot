@@ -4,6 +4,8 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-16
+
 ### Added
 - Release builds of the agent. Pushing a version tag builds static Linux binaries (amd64 and arm64) in CI after running the agent's tests, and attaches them to the release with a `SHA256SUMS` file and a GitHub build-provenance attestation (check with `gh attestation verify`). `meshpilot-agent --version` prints the version. The agent now builds on macOS and Windows too, but only Linux has a screen backend, so only Linux binaries are published.
 - One-command install. The Machines page's Add agent button now shows a ready-to-paste command with the one-time code in it: `curl -fsSL https://SERVER/install | sh -s -- --server https://SERVER --code CODE`. The server serves the installer script at `/install` (public, since it is only a script; the code is the secret). The script, which runs as the logged-in user and refuses root, picks the right Linux build, downloads it from the GitHub release, refuses to install on a checksum mismatch, enrols with the code and installs a systemd user service that starts at login and restarts on failure. It listens on the machine's Tailscale address, never on every interface. `meshpilot-agent install-service` and `meshpilot-agent uninstall` do the service part by hand and the reverse; uninstall removes the service, the identity and the program, and says to revoke the machine on the Machines page.
