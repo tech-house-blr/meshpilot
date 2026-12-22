@@ -3,7 +3,7 @@
 The server has an identity key (Ed25519, server_identity.key, mode 0600). An agent joins with a one-time
 enrolment code that an admin creates: the agent makes its own key pair, sends only the public half, and
 gets back its device ID and the server's public key to pin. Codes are stored hashed, expire after
-CODE_TTL seconds and work once. A device can be revoked at any moment, and the record stays for the audit trail.
+CODE_TTL seconds and work once. A device can be revoked at any moment. A revoked entry stays listed until an admin removes it.
 """
 import base64, hashlib, json, os, re, secrets, sqlite3, tempfile, threading, time
 
@@ -142,6 +142,12 @@ class DeviceStore:
     def revoke(self, did, now=None):
         with self._lock, self._db() as db:
             cur = db.execute("UPDATE devices SET revoked = ? WHERE id = ? AND revoked IS NULL", (time.time() if now is None else now, str(did)))
+            return cur.rowcount == 1
+
+    def remove(self, did):
+        """Delete a revoked device's entry. An active one is never deleted: revoke it first."""
+        with self._lock, self._db() as db:
+            cur = db.execute("DELETE FROM devices WHERE id = ? AND revoked IS NOT NULL", (str(did),))
             return cur.rowcount == 1
 
     def is_active(self, did):
