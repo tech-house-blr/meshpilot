@@ -59,11 +59,12 @@ class ServerIdentity:
     def sign(self, data):
         return self._key.sign(data)
 
-    def grant(self, device_id, subject, ttl=GRANT_TTL, now=None):
-        """A short-lived, single-use permission for `subject` to open the screen of `device_id`.
+    def grant(self, device_id, subject, ttl=GRANT_TTL, now=None, aud="screen"):
+        """A short-lived, single-use permission for `subject` to use `device_id`: open its screen (aud "screen"),
+        ask its version ("info") or make it update to the latest signed release ("update").
         Format MPG1.<payload>.<signature>, checked by the agent against the server key it pinned."""
         now = int(time.time() if now is None else now)
-        payload = json.dumps({"v": 1, "dev": device_id, "sub": subject, "aud": "screen", "jti": secrets.token_hex(12),
+        payload = json.dumps({"v": 1, "dev": device_id, "sub": subject, "aud": aud, "jti": secrets.token_hex(12),
                               "iat": now, "exp": now + int(ttl)}, separators=(",", ":")).encode()
         b = lambda x: base64.urlsafe_b64encode(x).rstrip(b"=").decode()
         return "MPG1." + b(payload) + "." + b(self.sign(GRANT_DOMAIN + payload))

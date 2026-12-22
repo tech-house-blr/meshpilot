@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-func serveConn(conn net.Conn, load func() (*Identity, error), replay *Replay, c Capturer, i Injector, name string) {
+func serveConn(conn net.Conn, load func() (*Identity, error), replay *Replay, c Capturer, i Injector, name, state string) {
 	defer conn.Close()
 	r := bufio.NewReader(conn)
 	// A connection that closes without sending anything is the server checking that the agent is up. It asks for
@@ -26,6 +26,13 @@ func serveConn(conn net.Conn, load func() (*Identity, error), replay *Replay, c 
 	claims, err := checkPreamble(r, conn, load, replay, 5*time.Second, func(t time.Time) { conn.SetDeadline(t) })
 	if err != nil {
 		log.Printf("%s: rejected: %v", conn.RemoteAddr(), err)
+		return
+	}
+	if claims.Aud != "screen" {
+		if claims.Aud == "update" {
+			log.Printf("%s: update requested by %s (grant %s)", conn.RemoteAddr(), claims.Sub, claims.JTI)
+		}
+		serveControl(conn, claims.Aud, state)
 		return
 	}
 	log.Printf("%s: connected for %s (grant %s)", conn.RemoteAddr(), claims.Sub, claims.JTI)
@@ -85,6 +92,9 @@ func main() {
 		case "enrol":
 			enrolCommand(os.Args[2:])
 			return
+		case "update":
+			updateCommand(os.Args[2:])
+			return
 		case "unenrol":
 			unenrolCommand(os.Args[2:])
 			return
@@ -121,12 +131,15 @@ func main() {
 		log.Fatal(err)
 	}
 	log.Printf("listening on %s", ln.Addr())
+	if err := markReady(*state); err != nil {
+		log.Printf("could not record that the agent is ready: %v", err)
+	}
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
 			log.Fatal(err)
 		}
-		go serveConn(conn, load, replay, cap, in, name)
+		go serveConn(conn, load, replay, cap, in, name, *state)
 	}
 }
 

@@ -1,10 +1,11 @@
 """The server's side of a connection to an enrolled agent: pick a safe address, present a signed grant,
 and hand back a socket that is ready to carry RFB. The agent verifies the grant (see agent/grant.go)."""
-import ipaddress, socket
+import ipaddress, json, socket, time
 
 TAILNET = ipaddress.ip_network("100.64.0.0/10")
 TAILNET6 = ipaddress.ip_network("fd7a:115c:a1e0::/48")
 PREAMBLE = b"MPAGENT2 "
+CONTROL = b"MPAGENTC "   # one question, one line of JSON back (see agent/control.go)
 
 
 class AgentError(Exception):
@@ -31,7 +32,7 @@ def parse_addr(addr):
     return str(ip), port
 
 
-def open_agent(device, grant, connect_timeout=3, reply_timeout=5):
+def open_agent(device, grant, connect_timeout=3, reply_timeout=5, preamble=PREAMBLE):
     host, port = parse_addr(device["addr"])
     try:
         s = socket.create_connection((host, port), timeout=connect_timeout)
@@ -39,7 +40,7 @@ def open_agent(device, grant, connect_timeout=3, reply_timeout=5):
         raise AgentError("unreachable", "The agent did not answer.")
     try:
         s.settimeout(reply_timeout)
-        s.sendall(PREAMBLE + grant.encode() + b"\n")
+        s.sendall(preamble + grant.encode() + b"\n")
         line = b""
         while not line.endswith(b"\n") and len(line) < 8:
             c = s.recv(1)
@@ -93,3 +94,60 @@ def probe_all(devs, timeout=1.0):
         return {}
     with ThreadPoolExecutor(max_workers=min(16, len(act))) as ex:
         return dict(zip((d["id"] for d in act), ex.map(lambda d: probe(d, timeout), act)))
+
+
+def control(device, grant, connect_timeout=2, reply_timeout=5):
+    """Ask the agent something on a control connection and return its answer. Agents older than self-update
+    refuse the preamble, which arrives here as AgentError("agent_refused")."""
+    s = open_agent(device, grant, connect_timeout, reply_timeout, preamble=CONTROL)
+    try:
+        s.settimeout(reply_timeout)
+        data = b""
+        while not data.endswith(b"\n") and len(data) < 8192:
+            chunk = s.recv(1024)
+            if not chunk:
+                break
+            data += chunk
+        out = json.loads(data)
+        if not isinstance(out, dict):
+            raise ValueError
+        return out
+    except (OSError, ValueError):
+        raise AgentError("bad_reply", "The agent's answer could not be read.")
+    finally:
+        s.close()
+
+
+class AgentInfo:
+    """Each agent's version and last update, remembered so the page's polling does not keep asking. An agent that
+    refuses (too old to answer) is asked rarely, because it logs every refusal."""
+    TTL, RUNNING_TTL, REFUSED_TTL = 60, 3, 3600
+
+    def __init__(self, ask, clock=time.monotonic):
+        self._ask, self._clock, self._seen = ask, clock, {}
+
+    def get(self, device):
+        now, did = self._clock(), device["id"]
+        hit = self._seen.get(did)
+        if hit and now < hit[0]:
+            return hit[1]
+        try:
+            info, ttl = self._ask(device), self.TTL
+            if (info.get("update") or {}).get("state") == "running":
+                ttl = self.RUNNING_TTL
+        except AgentError as e:
+            info, ttl = {}, self.REFUSED_TTL if e.code == "agent_refused" else self.RUNNING_TTL
+        self._seen[did] = (now + ttl, info)
+        return info
+
+    def forget(self, did):
+        self._seen.pop(did, None)
+
+
+def newer(latest, current):
+    """Is release `latest` newer than `current`? False unless both are X.Y.Z."""
+    try:
+        a, b = ([int(x) for x in v.split(".")] for v in (latest, current))
+    except (AttributeError, ValueError):
+        return False
+    return len(a) == len(b) == 3 and a > b

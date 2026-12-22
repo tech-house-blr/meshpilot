@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -66,7 +67,10 @@ func (r *Replay) use(jti string, exp int64, now time.Time) bool {
 }
 
 // verifyGrant checks a grant against this agent's identity. It does not consume the grant; see Replay.
-func verifyGrant(grant string, id *Identity, now time.Time) (*Claims, error) {
+func verifyGrant(grant string, id *Identity, now time.Time, auds ...string) (*Claims, error) {
+	if len(auds) == 0 {
+		auds = []string{"screen"}
+	}
 	parts := strings.Split(grant, ".")
 	if len(parts) != 3 || parts[0] != "MPG1" {
 		return nil, errAuth
@@ -81,7 +85,7 @@ func verifyGrant(grant string, id *Identity, now time.Time) (*Claims, error) {
 		return nil, errAuth
 	}
 	var c Claims
-	if json.Unmarshal(payload, &c) != nil || c.V != 1 || c.Aud != "screen" || c.Dev != id.Device || c.Sub == "" || c.JTI == "" {
+	if json.Unmarshal(payload, &c) != nil || c.V != 1 || !slices.Contains(auds, c.Aud) || c.Dev != id.Device || c.Sub == "" || c.JTI == "" {
 		return nil, errAuth
 	}
 	iat, exp := time.Unix(c.IAT, 0), time.Unix(c.EXP, 0)
@@ -97,7 +101,14 @@ func checkPreamble(r *bufio.Reader, w io.Writer, load func() (*Identity, error),
 	defer setDeadline(time.Time{})
 	line, err := r.ReadString('\n')
 	reject := func() (*Claims, error) { io.WriteString(w, "ERR\n"); return nil, errAuth }
-	if err != nil || len(line) > 2048 || !strings.HasPrefix(line, preamble) {
+	if err != nil || len(line) > 2048 {
+		return reject()
+	}
+	prefix, auds := preamble, []string{"screen"}
+	if strings.HasPrefix(line, controlPreamble) {
+		prefix, auds = controlPreamble, []string{"info", "update"}
+	}
+	if !strings.HasPrefix(line, prefix) {
 		return reject()
 	}
 	id, err := load() // read each time, so removing the identity (unenrol) takes effect at once
@@ -105,7 +116,7 @@ func checkPreamble(r *bufio.Reader, w io.Writer, load func() (*Identity, error),
 		return reject()
 	}
 	now := time.Now()
-	c, err := verifyGrant(strings.TrimSpace(strings.TrimPrefix(line, preamble)), id, now)
+	c, err := verifyGrant(strings.TrimSpace(strings.TrimPrefix(line, prefix)), id, now, auds...)
 	if err != nil || !replay.use(c.JTI, c.EXP, now) {
 		return reject()
 	}
