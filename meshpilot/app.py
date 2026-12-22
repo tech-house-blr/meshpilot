@@ -957,6 +957,17 @@ def devices_revoke():
     return jsonify(ok=ok, error=None if ok else "no such active device")
 
 
+@app.route("/api/devices/remove", methods=["POST"])
+@api("devices.remove")
+def devices_remove():
+    did = str((request.get_json(silent=True) or {}).get("id", ""))
+    g.resource = did
+    ok = devices.remove(did)
+    if ok:
+        agent_info.forget(did)
+    return jsonify(ok=ok, error=None if ok else "no such revoked device")
+
+
 @app.route("/api/agent/enrol", methods=["POST"])
 def agent_enrol():
     """The one /api route that is open without a login: an agent proves it holds a valid one-time code.

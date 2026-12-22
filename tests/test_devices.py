@@ -106,6 +106,16 @@ class RouteTest(unittest.TestCase):
         self.assertFalse(next(x for x in self.c.get("/api/devices").get_json()["devices"] if x["id"] == d["id"])["active"])
         self.assertFalse(self.c.post("/api/devices/revoke", json={"id": d["id"]}, headers=H).get_json()["ok"])
 
+    def test_only_a_revoked_device_can_be_removed(self):
+        did = self.enrol(self.code(), key(31)).get_json()["device_id"]
+        post = lambda p: self.c.post("/api/devices/" + p, json={"id": did}, headers=H).get_json()
+        listed = lambda: any(x["id"] == did for x in self.c.get("/api/devices").get_json()["devices"])
+        self.assertFalse(post("remove")["ok"])
+        self.assertTrue(listed())
+        self.assertTrue(post("revoke")["ok"])
+        self.assertTrue(post("remove")["ok"])
+        self.assertFalse(listed())
+
     def test_bad_code_is_refused_audited_and_throttled(self):
         for _ in range(5):
             self.assertEqual(self.enrol("AAAA-AAAA-AAAA", key(3)).status_code, 403)

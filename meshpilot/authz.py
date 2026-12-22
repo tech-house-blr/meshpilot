@@ -33,6 +33,7 @@ OPERATIONS = {
     "sessions.view": ("sensitive", "host"), "fs.list": ("sensitive", "host"), "fs.read": ("sensitive", "host"),
     "fs.download": ("sensitive", "host"),
     "devices.view": ("sensitive", "host"), "devices.enrol": ("write", "host"), "devices.revoke": ("destructive", "host"),
+    "devices.remove": ("destructive", "host"),
     "devices.update": ("destructive", "host"),
     "updates.run": ("write", "host"), "sessions.revoke": ("write", "host"), "fs.mkdir": ("write", "host"),
     "fs.rename": ("write", "host"), "fs.paste": ("write", "host"), "fs.upload": ("write", "host"),

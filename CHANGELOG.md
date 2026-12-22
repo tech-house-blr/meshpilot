@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+- A Remove button on revoked entries in the Machines page. It deletes the entry from the list; the audit log keeps its history. Active agents must be revoked first.
+
 ## [0.8.0] - 2026-12-22
 
 ### Added
