@@ -4,6 +4,8 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-22
+
 ### Added
 - Agent self-update with rollback. An agent updates on request (the new Update button on the Machines page, or `meshpilot-agent update`) from a release signed with the project's key. If the new version does not start and become ready, the previous one is put back and the page says why. The Machines page also shows each agent's version. Agents from 0.7.1 and earlier need one reinstall to get this: run `meshpilot-agent uninstall`, revoke it on the Machines page and install again. Linux only.
 
