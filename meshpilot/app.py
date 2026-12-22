@@ -1,4 +1,5 @@
 import glob, json, os, platform, re, secrets, subprocess, threading, time
+from concurrent.futures import ThreadPoolExecutor
 from functools import wraps
 
 import psutil
@@ -7,7 +8,7 @@ from .audit import AuditLog
 from .sessions import SessionStore, IDLE_SECONDS, MAX_SECONDS
 from .throttle import LoginThrottle
 from .devices import DeviceStore, ServerIdentity, CODE_TTL
-from .agentlink import AgentError, agent_for, open_agent, parse_addr, probe_all
+from .agentlink import AgentError, AgentInfo, agent_for, control, newer, open_agent, parse_addr, probe_all
 from flask import Flask, g, jsonify, render_template, send_file, request, session, redirect, url_for, abort
 from flask.sessions import SecureCookieSessionInterface
 from werkzeug.security import check_password_hash
@@ -887,8 +888,54 @@ def fs_upload():
 def devices_list():
     devs = devices.listing()
     up = probe_all(devs)
-    out = [dict({k: v for k, v in d.items() if k != "pubkey"}, online=up.get(d["id"], False)) for d in devs]
-    return jsonify(devices=out, server_fingerprint=identity.fingerprint)
+    live = [d for d in devs if up.get(d["id"])]
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        infos = dict(zip((d["id"] for d in live), ex.map(agent_info.get, live)))
+    latest = _release_version()
+    out = []
+    for d in devs:
+        i = infos.get(d["id"], {})
+        out.append(dict({k: v for k, v in d.items() if k != "pubkey"}, online=up.get(d["id"], False),
+                        version=i.get("version"), update=i.get("update"),
+                        can_update=bool(i.get("updatable")) and newer(latest, i.get("version"))))
+    return jsonify(devices=out, server_fingerprint=identity.fingerprint, latest_version=latest)
+
+
+def _ask_agent(dev):
+    return control(dev, identity.grant(dev["id"], ACTOR.id, aud="info"))
+
+
+agent_info = AgentInfo(_ask_agent)
+
+
+def _release_version():
+    """The server's own version, which is what an agent is offered. The agent still checks the signed release."""
+    try:
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "VERSION")) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+@app.route("/api/devices/update", methods=["POST"])
+@api("devices.update")
+def devices_update():
+    did = str((request.get_json(silent=True) or {}).get("id", ""))
+    g.resource = did
+    code, status, dev = machine_gate(did)
+    if code != "ok":
+        g.decision = code
+        return jsonify(ok=False, error="This agent cannot be updated now (%s)." % code.replace("_", " ")), status
+    try:
+        reply = control(dev, identity.grant(did, ACTOR.id, aud="update"))
+    except AgentError as e:
+        g.decision = e.code
+        return jsonify(ok=False, error=e.message), 502
+    agent_info.forget(did)
+    if reply.get("error"):
+        g.decision = "agent_error"
+        return jsonify(ok=False, error=str(reply["error"])[:200]), 409
+    return jsonify(ok=True)
 
 
 @app.route("/api/devices/enrol-code", methods=["POST"])

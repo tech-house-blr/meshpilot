@@ -71,10 +71,10 @@ For each: how it could happen, what exists today, what is planned, and the risk 
 
 ### T7. Supply chain: agent and plugin releases
 - **Attack:** A tampered agent binary or update.
-- **Today:** The agent is built from source. There are no release binaries or self-update.
-- **Planned:** Signed releases, verified update metadata, rollback protection.
-- **Residual risk:** Not yet applicable, but self-update must not ship before signing.
-- **Detection:** Hash and signature verification failures logged.
+- **Today:** An agent updates itself only when asked (the Update button or `meshpilot-agent update`), and only from a manifest signed with the release key, whose public half is built into the agent. The manifest names the version and each binary's SHA-256, older or equal versions are refused, and the previous program is restored if the new one does not come up. The release is signed off GitHub, on the maintainer's machine, after rebuilding the tag and matching it byte for byte with what CI published. The server can ask for an update but cannot choose what is installed. The first install (`install.sh`) still relies on HTTPS and `SHA256SUMS`.
+- **Planned:** Signature check at first install, a way to rotate the release key, plugin signing.
+- **Residual risk:** Medium. Whoever holds the release key and can publish a release can run code on every agent; copies of the key must stay private. A lost key means reinstalling each agent. A power cut between the swap and the health check leaves the new program unchecked, with the old one beside it as `meshpilot-agent.prev`.
+- **Detection:** A refused or rolled-back update is logged by the agent and shown on the Machines page.
 
 ### T8. Audit log deletion or forgery
 - **Attack:** Someone with file access edits or truncates `audit.log` and recomputes the chain.
@@ -105,7 +105,7 @@ For each: how it could happen, what exists today, what is planned, and the risk 
 4. Operation records and approvals for destructive actions (T9).
 5. Remote audit forwarding (T2, T8).
 6. Plugin isolation design before any plugin API ships (T6).
-7. Signed releases before any self-update (T7).
+7. Signature check at first install and release key rotation (T7).
 
 ## Known limits to state publicly
 

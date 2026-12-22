@@ -52,7 +52,7 @@ func start(t *testing.T, scr Capturer, in Injector) string {
 			if err != nil {
 				return
 			}
-			go serveConn(c, func() (*Identity, error) { return testIdentity(), nil }, replay, scr, in, "test")
+			go serveConn(c, func() (*Identity, error) { return testIdentity(), nil }, replay, scr, in, "test", t.TempDir())
 		}
 	}()
 	return ln.Addr().String()
@@ -320,7 +320,7 @@ func TestRemovingTheIdentityStopsEverything(t *testing.T) {
 					return nil, errAuth
 				}
 				return id, nil
-			}, replay, &testScreen{W: 64, H: 32}, &recordingInput{}, "t")
+			}, replay, &testScreen{W: 64, H: 32}, &recordingInput{}, "t", "")
 		}
 	}()
 	if _, _, r := dial(t, ln.Addr().String(), tok()); r != "OK" {
@@ -338,7 +338,7 @@ func TestAnOpenAndCloseProbeIsNotLoggedAsAFailedLogin(t *testing.T) {
 	defer log.SetOutput(os.Stderr)
 	a, b := net.Pipe()
 	done := make(chan struct{})
-	go func() { serveConn(b, nil, NewReplay(), nil, nil, "x"); close(done) }()
+	go func() { serveConn(b, nil, NewReplay(), nil, nil, "x", ""); close(done) }()
 	a.Close()
 	<-done
 	// other tests' connections may log into the same logger, so look only for a rejected login

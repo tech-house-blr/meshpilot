@@ -63,7 +63,7 @@ Or set `MESHPILOT_HOST` (and optionally `MESHPILOT_PORT`) to listen on another a
 
 - **Discovery.** The Tailscale connector asks the local Tailscale daemon for the list of devices, over its local socket.
 - **Agentless first.** It uses each device's own protocol (VNC, ADB, SSH) before asking for an agent.
-- **The agent.** For devices with no usable protocol, `agent/` holds the start of a small Go program that serves a screen over RFB, so the existing noVNC client works unchanged. It enrols with a one-time code, pins the server's key, and accepts a connection only with a short-lived grant signed by that server. It has no real screen backend yet: `--demo` serves a synthetic screen.
+- **The agent.** For devices with no usable protocol, `agent/` holds the start of a small Go program that serves a screen over RFB, so the existing noVNC client works unchanged. It enrols with a one-time code, pins the server's key, and accepts a connection only with a short-lived grant signed by that server. It serves real desktops on Linux (X11, wlroots and KDE Plasma). On request it updates itself from a signed release and goes back to the old version if the new one does not start.
 - **Trust.** Being on the tailnet is a fact about connectivity, not permission. Every action goes through the admin session and `authz.py`, and the audit log records it.
 
 ## Configuration
@@ -119,7 +119,7 @@ The agent has its own Go tests: `cd agent && go test ./...`.
 
 ## Roadmap
 
-Roughly in order: a provider-independent resource model and per-operation authorization (0.4), the agent with secure enrollment and a Linux screen backend (0.5), Windows and macOS screens with signed releases (0.6), mobile (0.7), plugins (0.8), then a reviewed threat model and stable formats for 1.0. Details are in [docs/ROADMAP.md](docs/ROADMAP.md).
+Next: Windows, macOS and GNOME screens, then mobile, plugins, and a reviewed threat model with stable formats for 1.0. Details are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Contributing
 
