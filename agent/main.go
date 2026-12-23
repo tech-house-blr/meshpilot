@@ -121,6 +121,10 @@ func main() {
 			}
 			os.Exit(1)
 		}
+		screenKind, screenNote = screenMode(cap)
+		if screenNote != "" {
+			log.Printf("screen: sending screenshots, not live video: %s", screenNote)
+		}
 	}
 	host, _ := os.Hostname()
 	name := "Mesh Pilot agent on " + strings.TrimSpace(host)

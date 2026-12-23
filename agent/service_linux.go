@@ -91,6 +91,11 @@ func installServiceCommand(args []string) {
 	if err != nil {
 		log.Fatalf("could not install the service: %v", err)
 	}
+	if onKDE() || haveKwin() {
+		if hint := castHint(); hint != "" {
+			fmt.Printf("Note: without live video the screen is sent as screenshots, which is slower. %s\n", hint)
+		}
+	}
 	fmt.Printf("Service installed (%s). It starts when you log in and keeps trying until the desktop is up.\n", path)
 }
 

@@ -74,3 +74,4 @@ dialog::backdrop { backdrop-filter: blur(4px); background: oklch(10% 0.01 250 / 
 .uprog-bar i { display: block; height: 100%; width: 100%; transform-origin: left; transform: scaleX(0); background: var(--color-accent); transition: transform 600ms var(--mo); }
 #ujob { position: relative; } .ujump { position: absolute; right: var(--space-md); bottom: var(--space-md); }
 #ul { max-height: 380px; overflow: auto; }
+.tw td .note{white-space:normal;width:26ch;max-width:100%;overflow-wrap:anywhere}

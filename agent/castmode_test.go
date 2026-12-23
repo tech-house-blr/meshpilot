@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -203,4 +204,18 @@ func TestLiveVideoCarriesTheRealPointerSoTheClientDrawsNone(t *testing.T) {
 		}
 	}
 	t.Fatal("the arrow never came back after the live video ended")
+}
+
+func TestCastInstallByDistro(t *testing.T) {
+	for release, want := range map[string]string{
+		"ID=kali\nID_LIKE=debian\n":  "apt install",
+		"ID=cachyos\nID_LIKE=arch\n": "pacman -S",
+		"ID=\"fedora\"\n":            "dnf install",
+		"ID=gentoo\n":                "",
+	} {
+		got := castInstall(release)
+		if (want == "") != (got == "") || !strings.Contains(got, want) {
+			t.Errorf("castInstall(%q) = %q, want %q", release, got, want)
+		}
+	}
 }
