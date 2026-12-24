@@ -17,13 +17,19 @@ type controlReply struct {
 	Version   string        `json:"version"`
 	Updatable bool          `json:"updatable"`
 	Update    *updateStatus `json:"update,omitempty"`
+	Screen    string        `json:"screen,omitempty"`      // "live" or "screenshots"
+	Note      string        `json:"screen_note,omitempty"` // why it is not live
+	Wifi      string        `json:"wifi_warning,omitempty"`
 	Error     string        `json:"error,omitempty"`
 }
 
 var beginUpdate = startUpdate
 
+// screenKind and screenNote describe the open screen (see screenMode). They are set once, before listening.
+var screenKind, screenNote string
+
 func serveControl(w io.Writer, aud, state string) {
-	r := controlReply{Version: version, Updatable: canSelfUpdate(), Update: readStatus(state)}
+	r := controlReply{Version: version, Updatable: canSelfUpdate(), Update: readStatus(state), Screen: screenKind, Note: screenNote, Wifi: wifiWarning()}
 	if aud == "update" {
 		if err := beginUpdate(state); err != nil {
 			r.Error = err.Error()
