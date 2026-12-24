@@ -4,6 +4,8 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-24
+
 ### Added
 - The Machines page warns when a Linux agent is on Wi-Fi with power saving on, which makes its screen stutter.
 - The Machines page shows whether each agent sends live video or screenshots, and when it is screenshots, why. On KDE with missing packages, the page and `install-service` give the command that installs them. Nothing is installed automatically.
