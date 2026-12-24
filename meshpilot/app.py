@@ -898,6 +898,7 @@ def devices_list():
         out.append(dict({k: v for k, v in d.items() if k != "pubkey"}, online=up.get(d["id"], False),
                         version=i.get("version"), update=i.get("update"),
                         screen=i.get("screen"), screen_note=i.get("screen_note"),
+                        wifi_warning=i.get("wifi_warning"),
                         can_update=bool(i.get("updatable")) and newer(latest, i.get("version"))))
     return jsonify(devices=out, server_fingerprint=identity.fingerprint, latest_version=latest)
 
