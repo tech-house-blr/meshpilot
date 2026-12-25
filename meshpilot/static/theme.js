@@ -1,6 +1,6 @@
 /* Loaded in <head> so the saved look is applied before first paint. */
 window.ACCENTS = [['amber', 80, 'Amber'], ['cyan', 205, 'Cyan'], ['green', 150, 'Green'], ['lime', 120, 'Lime'], ['rose', 15, 'Rose'], ['coral', 45, 'Coral']];
-window.SET_DEFAULT = {theme: 'dark', accent: 'amber', density: 'normal', text: 'normal', h24: true, secs: true, tz: 'server'};
+window.SET_DEFAULT = {theme: 'dark', accent: 'amber', density: 'normal', text: 'normal'};
 window.getSet = () => { try { return Object.assign({}, SET_DEFAULT, JSON.parse(localStorage.getItem('pm_set') || '{}')) } catch (e) { return Object.assign({}, SET_DEFAULT) } };
 window.applySet = s => {
   const r = document.documentElement, dark = s.theme == 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : s.theme != 'light';

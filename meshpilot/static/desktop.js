@@ -1,4 +1,4 @@
-/* Remote desktop: noVNC client over an authenticated WebSocket to wayvnc on the Pi. */
+/* Machine screen: noVNC client over an authenticated WebSocket, proxied by the server to the machine's agent. */
 let RFBC = null, rfb = null;
 // After a failed connection to an agent, ask the server what it can see and say so plainly.
 async function agentWhy(id, st) {
@@ -16,9 +16,10 @@ function desktopStop() { if (rfb) { try { rfb.disconnect() } catch (e) {} rfb = 
 addEventListener('hashchange', () => { if (location.hash.slice(1).split('?')[0] != 'desktop') desktopStop() });
 P.desktop = () => {
   desktopStop();
-  // #desktop?d=<agent id> opens that machine through the server; plain #desktop is the Pi's own screen.
-  const agent = new URLSearchParams(location.hash.split('?')[1] || '').get('d'), who = agent ? 'machine' : 'Pi';
-  main.innerHTML = `<div class="page">${head(agent ? 'Machine screen' : 'Desktop')}<div class="surface"><div class="tools">
+  // #desktop?d=<agent id> opens that machine through the server.
+  const agent = new URLSearchParams(location.hash.split('?')[1] || '').get('d'), who = 'machine';
+  if (!agent) { location.hash = 'machines'; return }
+  main.innerHTML = `<div class="page">${head('Machine screen')}<div class="surface"><div class="tools">
     <button class="btn" type="button" id="dc">Connect</button>
     <button class="btn" type="button" id="dctl" disabled aria-pressed="false">Control: off</button>
     <button class="btn" type="button" id="dfs" disabled>Fullscreen</button>
@@ -40,14 +41,13 @@ P.desktop = () => {
   async function connect() {
     st('Connecting...');
     try {
-      if (!agent) { const s = await get('/api/desktop/status'); if (!s.up) { st('The desktop service (wayvnc) is not running on the Pi.'); return } }
       if (!RFBC) RFBC = (await import('/static/novnc/core/rfb.js')).default;
       if (page != 'desktop') return;
       const proto = location.protocol == 'https:' ? 'wss' : 'ws';
-      rfb = new RFBC(scr, `${proto}://${location.host}${agent ? '/ws/machine/' + encodeURIComponent(agent) : '/ws/desktop'}`);
+      rfb = new RFBC(scr, `${proto}://${location.host}/ws/machine/${encodeURIComponent(agent)}`);
       rfb.scaleViewport = true; rfb.resizeSession = false; rfb.viewOnly = true; rfb.clipViewport = false;
       rfb.addEventListener('connect', () => { sizeFromFb(); setTimeout(sizeFromFb, 300); ui(true); setCtl(false); st('Connected, view-only. Turn Control on to use mouse and keyboard.') });
-      rfb.addEventListener('disconnect', e => { rfb = null; ui(false); if (e.detail.clean) st('Disconnected.'); else if (agent) agentWhy(agent, st); else st('Connection lost.') });
+      rfb.addEventListener('disconnect', e => { rfb = null; ui(false); if (e.detail.clean) st('Disconnected.'); else agentWhy(agent, st) });
       rfb.addEventListener('desktopname', () => sizeFromFb()); rfb.addEventListener('clipboard', e => { navigator.clipboard && navigator.clipboard.writeText(e.detail.text).then(() => $('#dcm').textContent = `${who[0].toUpperCase() + who.slice(1)} clipboard copied to yours.`, () => {}) });
     } catch (e) { if (e !== 0) st('Could not connect: ' + (e.message || e)) }
   }
