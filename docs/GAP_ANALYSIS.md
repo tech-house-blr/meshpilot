@@ -6,7 +6,7 @@ Status values: `implemented`, `partial`, `missing`, `unsafe`, `unclear`, `not ap
 
 ## Summary
 
-Mesh Pilot started as a single-machine console (Pi Monitor) and still behaves like one: most routes act on the host that runs the server. The multi-machine layer is the Tailscale connector and the Machines page, and it is thin. The largest structural gaps are the missing resource and capability model, the lack of any authorization beyond "signed in", and sessions that cannot be revoked.
+Mesh Pilot started as a single-machine console (Pi Monitor) and the host-only pages inherited from it have since been removed. The multi-machine layer is the Tailscale connector and the Machines page, and it is thin. The largest structural gaps are the missing resource and capability model, the lack of any authorization beyond "signed in", and sessions that cannot be revoked.
 
 ## Matrix
 
