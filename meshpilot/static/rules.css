@@ -2,7 +2,7 @@
    1 text contrast 4.5:1 (3:1 large)   2 targets >= 24px pointer, >= 40px touch   3 every control has a name
    4 one h1, main landmark, unique ids  5 no horizontal page scroll   6 no emoji   7 visible focus
    8 reduced motion honoured   9 transform/opacity animation only (sidebar width is the single documented exception) */
-.top .brand { display: inline-flex; align-items: center; min-height: 36px; padding-inline: var(--space-2xs); margin-inline: calc(var(--space-2xs) * -1); }
+.top .brand { display: inline-flex; align-items: center; min-height: 36px; padding-inline: var(--space-2xs); margin-inline: calc(var(--space-2xs) * -1);  gap: .5rem; }
 .th { display: inline-block; padding: 4px 2px; min-height: 24px; }
 .tc { position: relative; } .tc::before { content: ""; position: absolute; inset: -6px -4px; }
 :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
