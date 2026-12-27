@@ -14,9 +14,10 @@ Each release ships as a git tag `vX.Y.Z` with a GitHub release and a [CHANGELOG]
 | 0.6.0 | Live video | H.264 screen streaming with GPU encoding |
 | 0.7.0 | KDE video | KWin's screen-cast feed at the screen's frame rate |
 | 0.8.0 | Self-update | Signed releases, self-update with rollback, Update button |
-| 0.9.0 | Agent cross-platform | Windows, macOS and GNOME screen backends |
-| 0.10.0 | Mobile | Android over ADB and a companion app, view-only iOS screen broadcast (Apple does not allow remote control of iPhones) |
-| 0.11.0 | Plugins | Plugin API with process isolation and a manifest, RDP connector |
+| 0.9.0 | Standalone console | The console covers your machines only; host-only pages removed, Overview page added |
+| 0.10.0 | Agent cross-platform | Windows, macOS and GNOME screen backends |
+| 0.11.0 | Mobile | Android over ADB and a companion app, view-only iOS screen broadcast (Apple does not allow remote control of iPhones) |
+| 0.12.0 | Plugins | Plugin API with process isolation and a manifest, RDP connector |
 | 1.0.0 | Stable | Reviewed threat model (a first draft lives in `docs/THREAT_MODEL.md`), SECURITY.md, stable config, vault and plugin formats, upgrade guarantees |
 
 Security and the resource model come before more reach: identity, authorization and trust boundaries are designed from the start, and later releases build on them. The order and contents of releases after the next one may change as the project learns what people need.
