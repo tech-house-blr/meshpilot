@@ -63,8 +63,22 @@ Or set `MESHPILOT_HOST` (and optionally `MESHPILOT_PORT`) to listen on another a
 
 - **Discovery.** The Tailscale connector asks the local Tailscale daemon for the list of devices, over its local socket.
 - **Agentless first.** It uses each device's own protocol (VNC, ADB, SSH) before asking for an agent.
-- **The agent.** For devices with no usable protocol, `agent/` holds the start of a small Go program that serves a screen over RFB, so the existing noVNC client works unchanged. It enrols with a one-time code, pins the server's key, and accepts a connection only with a short-lived grant signed by that server. It serves real desktops on Linux (X11, wlroots and KDE Plasma). On request it updates itself from a signed release and goes back to the old version if the new one does not start.
+- **The agent.** For devices with no usable protocol, `agent/` holds the start of a small Go program that serves a screen over RFB, so the existing noVNC client works unchanged. It enrols with a one-time code, pins the server's key, and accepts a connection only with a short-lived grant signed by that server. It serves real desktops on Linux (X11, wlroots and KDE Plasma) and on Windows. On request it updates itself from a signed release and goes back to the old version if the new one does not start.
 - **Trust.** Being on the tailnet is a fact about connectivity, not permission. Every action goes through the admin session and `authz.py`, and the audit log records it.
+
+### What the agent installs
+
+`install-service`, which the installers run, installs `ffmpeg` if it is missing, because H.264 is much faster than screenshots: with winget (`Gyan.FFmpeg`) on Windows, and with apt, dnf (`ffmpeg-free`), pacman or zypper on Linux, through `sudo`, only when there is a terminal to type the password in (otherwise it prints the command). On KDE it also installs the missing GStreamer packages for live video (apt, dnf and pacman). `--no-ffmpeg` (`-NoFFmpeg` on `install.ps1`) skips all of this, and a failed install leaves a working agent that sends screenshots. Self-update never installs anything.
+
+### The Windows agent
+
+For 64-bit x86 Windows. Its files are in `%LOCALAPPDATA%\MeshPilot` (program) and `%LOCALAPPDATA%\meshpilot-agent` (identity, private to your user, and `agent.log`). It starts when you sign in, through your user's Run key, and runs in your desktop session.
+
+- The lock screen, the sign-in screen and UAC prompts are on Windows' secure desktop, which the agent can neither see nor control. After a restart it is unreachable until you sign in.
+- Windows ignores input the agent sends to programs running as administrator.
+- Windows Firewall may block the server. `install-service` prints a rule that allows your tailnet only; adding it needs an administrator.
+- The clipboard goes from the browser to the machine only, and only as Latin-1 text (a limit of the protocol).
+- The program is not Authenticode-signed, so SmartScreen or antivirus software may object to it.
 
 ## Configuration
 
