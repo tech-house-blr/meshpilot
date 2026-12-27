@@ -97,15 +97,6 @@ func (s *x11Screen) Frame() (Frame, error) {
 	return Frame{W: w, H: h, Pix: bgrxToRGBA(img.Data)}, nil // little-endian 0x00RRGGBB, the layout of every common X server
 }
 
-// bgrxToRGBA converts B,G,R,X bytes into R,G,B,A (alpha forced opaque).
-func bgrxToRGBA(in []byte) []byte {
-	out := make([]byte, len(in))
-	for i := 0; i+3 < len(in); i += 4 {
-		out[i], out[i+1], out[i+2], out[i+3] = in[i+2], in[i+1], in[i], 255
-	}
-	return out
-}
-
 func (s *x11Screen) fake(typ byte, detail byte, x, y int16) {
 	xtest.FakeInput(s.c, typ, detail, 0, s.root, x, y, 0)
 }

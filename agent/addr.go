@@ -3,7 +3,10 @@ package main
 import (
 	"errors"
 	"net"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -11,7 +14,13 @@ const defaultPort = "5901"
 
 // tailscaleIP asks the local Tailscale for this machine's address; a variable so tests can replace it.
 var tailscaleIP = func() (string, error) {
-	out, err := exec.Command("tailscale", "ip", "-4").Output()
+	bin := "tailscale"
+	if _, err := exec.LookPath(bin); err != nil && runtime.GOOS == "windows" {
+		bin = filepath.Join(os.Getenv("ProgramFiles"), "Tailscale", "tailscale.exe")
+	}
+	cmd := exec.Command(bin, "ip", "-4")
+	hideWindow(cmd)
+	out, err := cmd.Output()
 	if err != nil {
 		return "", err
 	}

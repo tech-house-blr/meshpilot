@@ -79,6 +79,9 @@ var version = "dev"
 
 func main() {
 	if len(os.Args) > 1 {
+		if platformCommand(os.Args[1], os.Args[2:]) {
+			return
+		}
 		switch os.Args[1] {
 		case "install-service":
 			installServiceCommand(os.Args[2:])
@@ -103,7 +106,7 @@ func main() {
 	listen := flag.String("listen", "127.0.0.1:5901", "address to listen on (use the Tailscale address in production)")
 	state := flag.String("state", defaultStateDir(), "folder holding the agent's identity (see: meshpilot-agent enrol)")
 	demo := flag.Bool("demo", false, "serve a synthetic screen and log input instead of using the real desktop")
-	backend := flag.String("backend", "auto", "screen backend: auto, x11 or wayland (auto follows WAYLAND_DISPLAY, then DISPLAY)")
+	backend := flag.String("backend", "auto", "screen backend: auto, x11, wayland or kde on Linux, windows on Windows")
 	display := flag.String("display", "", "X display or Wayland socket to use instead of $DISPLAY / $WAYLAND_DISPLAY")
 	flag.Parse()
 	if _, err := loadIdentity(*state); err != nil {

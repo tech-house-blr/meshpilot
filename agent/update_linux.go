@@ -4,13 +4,9 @@ package main
 
 import (
 	"errors"
-	"flag"
-	"fmt"
 	"log"
 	"os"
 	"path/filepath"
-	"strconv"
-	"strings"
 	"syscall"
 	"time"
 )
@@ -62,16 +58,6 @@ func (s userService) Healthy(version string) bool {
 	return false
 }
 
-func readyPid(state, version string) int {
-	b, err := os.ReadFile(readyPath(state))
-	f := strings.Fields(string(b))
-	if err != nil || len(f) != 2 || f[0] != version {
-		return 0
-	}
-	pid, _ := strconv.Atoi(f[1])
-	return pid
-}
-
 func canSelfUpdate() bool { return userService{}.Installed() }
 
 // startUpdate runs `update` as its own unit: a child of the agent would be killed by the restart it causes.
@@ -91,28 +77,6 @@ func startUpdate(state string) error {
 	return nil
 }
 
-func updateCommand(args []string) {
-	fs := flag.NewFlagSet("update", flag.ExitOnError)
-	state := fs.String("state", defaultStateDir(), "folder holding the agent's identity")
-	base := fs.String("base", releaseBase, "where to download the release from (it must still be signed)")
-	fs.Parse(args)
-	exe, err := os.Executable()
-	if err != nil {
-		log.Fatal(err)
-	}
-	if err := os.MkdirAll(*state, 0o700); err != nil {
-		log.Fatal(err)
-	}
-	lock, err := os.OpenFile(filepath.Join(*state, "update.lock"), os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		log.Fatal(err)
-	}
-	if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
-		log.Fatal("another update is running")
-	}
-	st := runUpdate(*base, releaseKey, version, exe, *state, userService{*state})
-	fmt.Println(strings.TrimSpace("update: " + st.State + " " + st.Message))
-	if st.State == "failed" || st.State == "rolled_back" {
-		os.Exit(1)
-	}
-}
+func newService(state string) service { return userService{state} }
+
+func lockFile(f *os.File) error { return syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) }

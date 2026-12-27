@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
 	"sync"
 	"time"
 )
@@ -36,39 +37,56 @@ var (
 	kindVal  string
 )
 
-// h264Kind picks the encoder once per process: "vaapi" (the GPU), "x264" (the CPU), or "" when ffmpeg is missing or
-// neither works. MESHPILOT_H264=off turns the whole thing off.
+// encoderKinds lists the encoders to try on a system, best first: the graphics hardware, then the CPU.
+func encoderKinds(goos string) []string {
+	if goos == "windows" {
+		return []string{"nvenc", "qsv", "amf", "x264"} // NVIDIA, Intel, AMD
+	}
+	return []string{"vaapi", "x264"}
+}
+
+// pickEncoder returns the first encoder that works, or "".
+func pickEncoder(kinds []string, probe func(string) error) string {
+	for _, k := range kinds {
+		if probe(k) == nil {
+			return k
+		}
+	}
+	return ""
+}
+
+// h264Kind picks the encoder once per process, or "" when ffmpeg is missing or none works. MESHPILOT_H264=off turns
+// the whole thing off.
 func h264Kind() string {
 	kindOnce.Do(func() {
 		if os.Getenv("MESHPILOT_H264") == "off" {
 			return
 		}
-		if _, err := exec.LookPath("ffmpeg"); err != nil {
+		if ffmpegPath() == "" {
 			return
 		}
-		for _, k := range []string{"vaapi", "x264"} {
+		kindVal = pickEncoder(encoderKinds(runtime.GOOS), func(k string) error {
 			if k == "vaapi" {
 				if _, err := os.Stat("/dev/dri/renderD128"); err != nil {
-					continue
+					return err
 				}
 			}
-			if probeFFmpeg(k) == nil {
-				kindVal = k
-				return
-			}
-		}
+			return probeFFmpeg(k)
+		})
 	})
 	return kindVal
 }
 
+const probeSize = 256 // hardware encoders refuse very small pictures
+
 // probeFFmpeg encodes a few blank frames to see that the encoder really works here.
 func probeFFmpeg(kind string) error {
-	e, err := startFFmpeg(kind, 64, 64)
+	e, err := startFFmpeg(kind, probeSize, probeSize)
 	if err != nil {
 		return err
 	}
 	defer e.Close()
-	px := make([]byte, 64*64*4)
+	px := make([]byte, probeSize*probeSize*4)
 	for i := 0; i < 2; i++ {
 		if _, err := e.Encode(px); err != nil {
 			return err
@@ -85,11 +103,25 @@ func ffmpegArgs(kind string, w, h int) []string {
 	args = append(args, "-f", "rawvideo", "-pix_fmt", "rgba", "-s", fmt.Sprintf("%dx%d", w, h),
 		"-use_wallclock_as_timestamps", "1", "-i", "-")
 	crop := "crop=trunc(iw/2)*2:trunc(ih/2)*2"
-	if kind == "vaapi" {
+	// The CPU and the Windows hardware encoders take the same converted pictures.
+	planar := func(format string) string {
+		return crop + ",scale=out_color_matrix=bt709:out_range=tv,format=" + format
+	}
+	switch kind {
+	case "vaapi":
 		args = append(args, "-vf", crop+",format=bgra,hwupload,scale_vaapi=format=nv12:out_color_matrix=bt709:out_range=tv",
 			"-c:v", "h264_vaapi", "-qp", "22", "-async_depth", "1", "-bf", "0")
-	} else {
-		args = append(args, "-vf", crop+",scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
+	case "nvenc":
+		args = append(args, "-vf", planar("yuv420p"), "-c:v", "h264_nvenc", "-preset", "p1", "-tune", "ull",
+			"-zerolatency", "1", "-delay", "0", "-rc", "vbr", "-cq", "23", "-b:v", "0", "-bf", "0")
+	case "qsv":
+		args = append(args, "-vf", planar("nv12"), "-c:v", "h264_qsv", "-preset", "veryfast", "-async_depth", "1",
+			"-global_quality", "23", "-bf", "0")
+	case "amf":
+		args = append(args, "-vf", planar("nv12"), "-c:v", "h264_amf", "-usage", "ultralowlatency", "-quality", "speed",
+			"-rc", "cqp", "-qp_i", "22", "-qp_p", "22", "-bf", "0")
+	default:
+		args = append(args, "-vf", planar("yuv420p"),
 			"-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-crf", "21", "-threads", "1",
 			"-x264-params", "slices=1:sliced-threads=0:keyint=infinite:repeat-headers=1")
 	}
@@ -110,7 +142,8 @@ func startFFmpeg(kind string, w, h int) (*ffmpegEnc, error) {
 	if kind == "" {
 		return nil, errors.New("no H.264 encoder available")
 	}
-	cmd := exec.Command("ffmpeg", ffmpegArgs(kind, w, h)...)
+	cmd := exec.Command(ffmpegPath(), ffmpegArgs(kind, w, h)...)
+	hideWindow(cmd)
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err

@@ -1,10 +1,10 @@
-//go:build !linux
+//go:build !linux && !windows
 
 package main
 
 import "errors"
 
-// Only Linux has a screen backend so far (X11 and Wayland). Other systems can run the agent with --demo.
+// Linux and Windows have screen backends. Other systems can run the agent with --demo.
 func openScreen(kind, display string) (Capturer, Injector, error) {
-	return nil, nil, errors.New("this system has no screen backend yet (Linux only for now); use --demo to test")
+	return nil, nil, errors.New("this system has no screen backend yet (Linux and Windows only); use --demo to test")
 }

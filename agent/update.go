@@ -26,6 +26,7 @@ import (
 //	version 0.8.0
 //	<sha256>  meshpilot-agent-linux-amd64
 //	<sha256>  meshpilot-agent-linux-arm64
+//	<sha256>  meshpilot-agent-windows-amd64.exe
 const manifestDomain = "meshpilot-release-v1\n" // must match scripts/sign_release.py
 
 // releaseKey is the public half of the release key (base64, raw Ed25519).
@@ -133,12 +134,12 @@ func fetchRelease(base, key, current, exe string) (string, string, error) {
 	if !newer(next, cur) {
 		return "", m.Version, errCurrent
 	}
-	name := "meshpilot-agent-" + runtime.GOOS + "-" + runtime.GOARCH
+	name := assetName(runtime.GOOS, runtime.GOARCH)
 	want := m.Sums[name]
 	if want == "" {
 		return "", "", fmt.Errorf("release %s has no build for %s/%s", m.Version, runtime.GOOS, runtime.GOARCH)
 	}
-	f, err := os.CreateTemp(filepath.Dir(exe), ".meshpilot-agent-new-")
+	f, err := os.CreateTemp(filepath.Dir(exe), assetName(runtime.GOOS, "new-*"))
 	if err != nil {
 		return "", "", err
 	}
@@ -151,26 +152,28 @@ func fetchRelease(base, key, current, exe string) (string, string, error) {
 	if got := hex.EncodeToString(h.Sum(nil)); got != want {
 		return fail(fmt.Errorf("checksum mismatch for %s", name))
 	}
-	if err := f.Chmod(0o755); err != nil {
+	if err := makeExecutable(f); err != nil {
 		return fail(err)
 	}
 	if err := f.Close(); err != nil {
 		return fail(err)
 	}
-	out, err := exec.Command(path, "--version").Output()
+	check := exec.Command(path, "--version")
+	hideWindow(check)
+	out, err := check.Output()
 	if err != nil || strings.TrimSpace(string(out)) != "meshpilot-agent "+m.Version {
 		return fail(fmt.Errorf("the downloaded program does not run as version %s", m.Version))
 	}
 	return path, m.Version, nil
 }
 
-// swapIn puts next in place of exe in one step and keeps the old program as exe.prev.
-func swapIn(exe, next string) error {
-	os.Remove(exe + ".prev")
-	if err := os.Link(exe, exe+".prev"); err != nil {
-		return err
+// assetName is the release file for a system. Windows only runs a program whose name ends in .exe.
+func assetName(goos, goarch string) string {
+	name := "meshpilot-agent-" + goos + "-" + goarch
+	if goos == "windows" {
+		name += ".exe"
 	}
-	return os.Rename(next, exe)
+	return name
 }
 
 // service is what the updater needs from the service manager, so tests can stand in for it.
@@ -208,6 +211,17 @@ func readStatus(dir string) *updateStatus {
 		return nil
 	}
 	return &s
+}
+
+// readyPid is the process that reported itself ready as this version, or 0.
+func readyPid(state, version string) int {
+	b, err := os.ReadFile(readyPath(state))
+	f := strings.Fields(string(b))
+	if err != nil || len(f) != 2 || f[0] != version {
+		return 0
+	}
+	pid, _ := strconv.Atoi(f[1])
+	return pid
 }
 
 // runUpdate replaces exe with the latest signed release and puts the old program back if the new one does not
@@ -248,7 +262,7 @@ func runUpdate(base, key, current, exe, state string, svc service) updateStatus 
 	if err != nil {
 		why += ": " + err.Error()
 	}
-	if err := os.Rename(exe+".prev", exe); err != nil {
+	if err := restorePrev(exe); err != nil {
 		return done("failed", why+"; restoring the old program failed: "+err.Error())
 	}
 	if err := svc.Restart(exe); err != nil || !svc.Healthy(current) {
