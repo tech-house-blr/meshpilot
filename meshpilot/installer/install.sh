@@ -2,11 +2,12 @@
 # MeshPilot agent installer (Linux). Usage, as shown on the Machines page:
 #   curl -fsSL https://YOUR-SERVER/install | sh -s -- --server https://YOUR-SERVER --code CODE
 # It downloads the agent, checks its SHA-256, enrols it with your one-time code and starts it as a user service.
-# Read it first if you like: it is this file, and nothing else is run.
+# If ffmpeg is missing it installs it with your package manager (asking for your sudo password); --no-ffmpeg skips that.
+# Read it first if you like: it is this file; besides the agent, only that package manager is run.
 set -eu
 
 REPO="tech-house-blr/meshpilot"
-SERVER=""; CODE=""; ADDR=""; NAME=""; BASE=""; ALLOW_ROOT=0; VERSION="latest"
+SERVER=""; CODE=""; ADDR=""; NAME=""; BASE=""; NOFFMPEG=""; ALLOW_ROOT=0; VERSION="latest"
 
 die() { echo "meshpilot-install: $*" >&2; exit 1; }
 
@@ -19,6 +20,7 @@ while [ $# -gt 0 ]; do
     --version) VERSION="$2"; shift 2 ;; # a release such as 0.5.1; default is the latest
     --base) BASE="$2"; shift 2 ;;       # download from another place (a folder URL holding the binaries and SHA256SUMS)
     --allow-root) ALLOW_ROOT=1; shift ;;
+    --no-ffmpeg) NOFFMPEG="--no-ffmpeg"; shift ;;  # do not install ffmpeg or the live video packages
     -h|--help) sed -n '2,5p' "$0" 2>/dev/null || true; exit 0 ;;
     *) die "unknown option $1" ;;
   esac
@@ -70,7 +72,8 @@ DEST="${XDG_BIN_HOME:-$HOME/.local/bin}"; mkdir -p "$DEST"
 install -m 0755 "$TMP/$FILE" "$DEST/meshpilot-agent.new" && mv -f "$DEST/meshpilot-agent.new" "$DEST/meshpilot-agent"
 
 "$DEST/meshpilot-agent" enrol --server "$SERVER" --code "$CODE" "$@"
-if [ -n "$ADDR" ]; then "$DEST/meshpilot-agent" install-service --listen "$ADDR"; else "$DEST/meshpilot-agent" install-service; fi
+if [ -n "$ADDR" ]; then set -- --listen "$ADDR"; else set --; fi
+"$DEST/meshpilot-agent" install-service "$@" $NOFFMPEG
 
 echo
 echo "Done. It should appear as active under Agents on the Machines page. Compare the fingerprint above with the one shown there."

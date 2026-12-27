@@ -35,6 +35,7 @@ jobs:
         working-directory: agent
         run: |
           go vet ./...
+          GOOS=windows GOARCH=amd64 go vet ./...
           go test -count=1 ./...
 
       - name: Build static binaries
@@ -47,17 +48,19 @@ jobs:
             GOOS=linux GOARCH=$arch go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=${GITHUB_REF_NAME#v}" \
               -o ../dist/meshpilot-agent-linux-$arch .
           done
+          GOOS=windows GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=${GITHUB_REF_NAME#v}" \
+            -o ../dist/meshpilot-agent-windows-amd64.exe .
 
       - name: Checksums
         working-directory: dist
         run: |
-          sha256sum meshpilot-agent-linux-* > SHA256SUMS
+          sha256sum meshpilot-agent-* > SHA256SUMS
           cat SHA256SUMS
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v4
         with:
-          subject-path: dist/meshpilot-agent-linux-*
+          subject-path: dist/meshpilot-agent-*
 
       - name: Attach to the release
         env:
@@ -65,4 +68,4 @@ jobs:
         run: |
           # The release is created by hand with the changelog as its body; create a bare one only if none exists.
           gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1 || gh release create "${GITHUB_REF_NAME}" --title "${GITHUB_REF_NAME}" --notes ""
-          gh release upload "${GITHUB_REF_NAME}" dist/meshpilot-agent-linux-* dist/SHA256SUMS --clobber
+          gh release upload "${GITHUB_REF_NAME}" dist/meshpilot-agent-* dist/SHA256SUMS --clobber

@@ -19,6 +19,13 @@ class SignRelease(unittest.TestCase):
         self.assertEqual([l.split()[1] for l in lines[1:]], ["a", "b"])
         key.public_key().verify(base64.b64decode(sr.sign(key, data)), sr.DOMAIN + data)
 
+    def test_targets_match_the_workflow_and_the_installers(self):
+        workflow = (ROOT / ".github/workflows/agent-release.yml").read_text()
+        names = [sr.asset(*t) for t in sr.TARGETS]
+        self.assertIn("meshpilot-agent-windows-amd64.exe", names)
+        self.assertIn("meshpilot-agent-windows-amd64.exe", workflow)
+        self.assertIn("meshpilot-agent-windows-amd64.exe", (ROOT / "meshpilot/installer/install.ps1").read_text())
+
     def test_domain_matches_the_agent(self):
         go = (ROOT / "agent/update.go").read_text()
         self.assertIn(sr.DOMAIN.decode().replace("\n", "\\n"), go)
