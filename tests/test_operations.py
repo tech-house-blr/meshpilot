@@ -11,7 +11,7 @@ from meshpilot import app as meshapp, authz  # noqa: E402
 
 H = {"X-Requested-With": "MeshPilot"}
 # Routes that are public on purpose: the sign-in flow, the page shell and the installable-app files, agent enrolment and the agent installer script.
-PUBLIC = {"login", "logout", "index", "manifest", "service_worker", "favicon", "static", "agent_enrol", "agent_installer"}
+PUBLIC = {"login", "logout", "index", "manifest", "service_worker", "favicon", "static", "agent_enrol", "agent_installer", "agent_installer_windows"}
 
 
 class EveryRouteDeclaresAnOperation(unittest.TestCase):

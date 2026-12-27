@@ -21,7 +21,7 @@ import (
 )
 
 // Identity is what an enrolled agent keeps on disk: its own private key, the ID the server gave it, and
-// the server's public key, which it pins. The file is private to the user (mode 0600).
+// the server's public key, which it pins. The file is private to the user (mode 0600, or an access list on Windows).
 type Identity struct {
 	Device    string `json:"device"`
 	Server    string `json:"server"`
@@ -49,7 +49,7 @@ func fingerprint(pub []byte) string {
 }
 
 func defaultStateDir() string {
-	if d, err := os.UserConfigDir(); err == nil {
+	if d, err := stateRoot(); err == nil {
 		return filepath.Join(d, "meshpilot-agent")
 	}
 	return ".meshpilot-agent"
@@ -73,8 +73,15 @@ func loadIdentity(dir string) (*Identity, error) {
 }
 
 func saveIdentity(dir string, id *Identity) error {
+	_, statErr := os.Stat(dir)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
+	}
+	// Only lock down a folder that is the agent's own, not an existing one someone pointed --state at.
+	if os.IsNotExist(statErr) || dir == defaultStateDir() {
+		if err := restrictDir(dir); err != nil {
+			return err
+		}
 	}
 	b, _ := json.MarshalIndent(id, "", "  ")
 	tmp, err := os.CreateTemp(dir, ".identity.")
@@ -82,7 +89,7 @@ func saveIdentity(dir string, id *Identity) error {
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	if err := tmp.Chmod(0o600); err != nil {
+	if err := restrictFile(tmp); err != nil {
 		return err
 	}
 	if _, err := tmp.Write(b); err != nil {

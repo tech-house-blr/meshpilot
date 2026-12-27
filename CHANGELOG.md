@@ -4,6 +4,17 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-28
+
+### Added
+- A first Windows agent (64-bit x86): the screen (all monitors as one picture, at real pixels on scaled displays), mouse, keyboard including any Unicode character, and clipboard text from the browser to the machine. H.264 through `ffmpeg` (NVENC, Quick Sync, AMF or x264, whichever works), screenshots otherwise. `install-service` sets it to start when you sign in, without administrator rights. It updates itself from a signed release with rollback, as on Linux. The Machines page shows the PowerShell install command, served from `/install.ps1`. The lock screen, UAC prompts and programs running as administrator cannot be seen or controlled.
+- The Windows agent sends the machine's real pointer shape and hotspot (arrow, text cursor, resize handles, hidden), still drawn by the browser so it does not lag.
+- Smoother Windows live video: the screen is read with Desktop Duplication (GDI where Windows refuses it), a desktop wider than 4096 pixels is encoded on the graphics card as side-by-side strips, only changed strips are sent, and the next picture is captured while the last is encoded.
+
+### Changed
+- Each H.264 picture is sent as soon as the encoder finishes it, without the 10 ms wait that used to mark its end.
+- `install-service` now installs `ffmpeg` when it is missing (winget on Windows; apt, dnf, pacman or zypper through `sudo` on Linux), and on KDE the missing live video packages. Without a terminal for `sudo` it prints the command instead, and a failed install does not fail setup. `--no-ffmpeg` (`-NoFFmpeg` for the Windows installer) skips all of it. Self-update never installs anything.
+
 ## [0.9.0] - 2026-12-27
 
 ### Changed

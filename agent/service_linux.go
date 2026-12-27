@@ -72,6 +72,7 @@ func installServiceCommand(args []string) {
 	fs := flag.NewFlagSet("install-service", flag.ExitOnError)
 	listen := fs.String("listen", "", "address to listen on (default: this machine's Tailscale address, port 5901)")
 	state := fs.String("state", defaultStateDir(), "folder holding the agent's identity")
+	noFFmpeg := fs.Bool("no-ffmpeg", false, "do not install ffmpeg or the live video packages")
 	fs.Parse(args)
 	own, err := ownAddress(*listen)
 	if err != nil {
@@ -87,9 +88,15 @@ func installServiceCommand(args []string) {
 			log.Printf("warning: could not write the KDE desktop entry (%v); the screen will not work on KDE until it exists", err)
 		}
 	}
+	installed := !*noFFmpeg && installDeps(onKDE() || haveKwin())
 	path, err := installService(exe, *listen, *state, true)
 	if err != nil {
 		log.Fatalf("could not install the service: %v", err)
+	}
+	if installed { // an agent that was already running has to start again to see what was installed
+		if err := runCmd("systemctl", "--user", "restart", "meshpilot-agent.service"); err != nil {
+			log.Printf("warning: %v", err)
+		}
 	}
 	if onKDE() || haveKwin() {
 		if hint := castHint(); hint != "" {

@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"sync"
 )
@@ -65,6 +66,13 @@ func castMissing() string {
 // castUsable is a variable so tests can replace it.
 var castUsable = func() bool { return castMissing() == "" }
 
+// castPackages are what live video needs, by package manager.
+var castPackages = map[string][]string{
+	"apt":    {"python3-gi", "gir1.2-gstreamer-1.0", "gstreamer1.0-pipewire", "gstreamer1.0-plugins-base", "gstreamer1.0-plugins-bad", "gstreamer1.0-plugins-ugly"},
+	"pacman": {"python-gobject", "gst-plugin-pipewire", "gst-plugins-base", "gst-plugins-bad", "gst-plugins-ugly"},
+	"dnf":    {"python3-gobject", "pipewire-gstreamer", "gstreamer1-plugins-base", "gstreamer1-plugins-bad-free", "gstreamer1-plugins-ugly"},
+}
+
 // castInstall is the command that installs the live video packages on the distribution described by an
 // os-release file, or "" if the distribution is not one we know.
 func castInstall(osRelease string) string {
@@ -74,14 +82,15 @@ func castInstall(osRelease string) string {
 			ids += " " + strings.Trim(v, `"'`)
 		}
 	}
+	list := func(manager string) string { return strings.Join(castPackages[manager], " ") }
 	for _, id := range strings.Fields(ids) {
 		switch id {
 		case "debian", "ubuntu":
-			return "sudo apt install python3-gi gir1.2-gstreamer-1.0 gstreamer1.0-pipewire gstreamer1.0-plugins-base gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly"
+			return "sudo apt install " + list("apt")
 		case "arch":
-			return "sudo pacman -S --needed python-gobject gst-plugin-pipewire gst-plugins-base gst-plugins-bad gst-plugins-ugly"
+			return "sudo pacman -S --needed " + list("pacman")
 		case "fedora":
-			return "sudo dnf install python3-gobject pipewire-gstreamer gstreamer1-plugins-base gstreamer1-plugins-bad-free gstreamer1-plugins-ugly (x264 comes from RPM Fusion)"
+			return "sudo dnf install " + list("dnf") + " (x264 comes from RPM Fusion)"
 		}
 	}
 	return ""
@@ -104,6 +113,12 @@ func castHint() string {
 // screenMode says how a screen reaches the browser, "live" or "screenshots", and why it is not live.
 func screenMode(cap Capturer) (mode, note string) {
 	if _, ok := cap.(videoCaster); !ok {
+		if runtime.GOOS == "windows" {
+			if h264Usable() {
+				return "live", ""
+			}
+			return "screenshots", "no ffmpeg with a working H.264 encoder was found, so plain pixels are sent"
+		}
 		return "screenshots", "live video is available on KDE Plasma only"
 	}
 	if castUsable() {

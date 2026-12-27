@@ -19,6 +19,14 @@ class InstallerTest(unittest.TestCase):
         self.assertIn("no-store", r.headers["Cache-Control"])
         self.assertTrue(r.data.startswith(b"#!/bin/sh"))
 
+    def test_windows_installer_is_served_without_a_login(self):
+        r = meshapp.app.test_client().get("/install.ps1")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("no-store", r.headers["Cache-Control"])
+        text = r.data.decode("ascii")   # Windows PowerShell 5.1 misreads anything else
+        self.assertIn("meshpilot-agent-windows-amd64.exe", text)
+        self.assertIn("checksum mismatch", text)
+
     def run_script(self, *args, env=None):
         e = dict(os.environ, **(env or {}))
         return subprocess.run(["sh", SCRIPT, *args], capture_output=True, text=True, env=e)

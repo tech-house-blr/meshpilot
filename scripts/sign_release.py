@@ -10,7 +10,8 @@ from pathlib import Path
 from cryptography.hazmat.primitives import serialization
 
 DOMAIN = b"meshpilot-release-v1\n"   # must match agent/update.go
-ARCHES = ("amd64", "arm64")
+# (GOOS, GOARCH): must match the builds in .github/workflows/agent-release.yml
+TARGETS = (("linux", "amd64"), ("linux", "arm64"), ("windows", "amd64"))
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -18,6 +19,10 @@ def manifest(version, binaries):
     """binaries: {file name: bytes}."""
     lines = [f"version {version}"] + [f"{hashlib.sha256(binaries[n]).hexdigest()}  {n}" for n in sorted(binaries)]
     return ("\n".join(lines) + "\n").encode()
+
+
+def asset(goos, arch):
+    return f"meshpilot-agent-{goos}-{arch}" + (".exe" if goos == "windows" else "")
 
 
 def sign(key, data):
@@ -43,14 +48,14 @@ def main(tag, upload):
         run("git", "-C", str(ROOT), "fetch", "--quiet", "origin", "tag", tag)
         run("git", "clone", "--quiet", "--branch", tag, "--depth", "1", ROOT.as_uri(), str(src))
         go = re.search(r"^toolchain go(\S+)", (src / "agent/go.mod").read_text(), re.M).group(1)
-        env = dict(os.environ, CGO_ENABLED="0", GOOS="linux", GOTOOLCHAIN=f"go{go}")
+        env = dict(os.environ, CGO_ENABLED="0", GOTOOLCHAIN=f"go{go}")
         built = {}
-        for arch in ARCHES:
-            name = f"meshpilot-agent-linux-{arch}"
+        for goos, arch in TARGETS:
+            name = asset(goos, arch)
             run("go", "build", "-trimpath", "-buildvcs=false", "-ldflags", f"-s -w -X main.version={version}",
-                "-o", str(out / name), ".", cwd=src / "agent", env=dict(env, GOARCH=arch))
+                "-o", str(out / name), ".", cwd=src / "agent", env=dict(env, GOOS=goos, GOARCH=arch))
             built[name] = (out / name).read_bytes()
-        run("gh", "release", "download", tag, "--dir", str(published), "--pattern", "meshpilot-agent-linux-*", cwd=ROOT)
+        run("gh", "release", "download", tag, "--dir", str(published), "--pattern", "meshpilot-agent-*", cwd=ROOT)
         for name, data in built.items():
             if (published / name).read_bytes() != data:
                 sys.exit(f"{name} on the release differs from the build of {tag}; nothing was signed")

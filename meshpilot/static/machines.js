@@ -68,8 +68,10 @@ P.machines = () => {
       if (!r.ok) { toast(r.error || 'Could not create a code'); return }
       const n = $('#dn'); n.hidden = false;
       const cmd = `curl -fsSL ${location.origin}/install | sh -s -- --server ${location.origin} --code ${r.code}`;
-      n.innerHTML = `On the Linux machine, signed in to its desktop (not as root), run:<br><code id="dcmd">${esc(cmd)}</code> <button class="btn s" type="button" id="dcp">Copy</button><br>It downloads the agent, checks it, enrols it and starts it. The code works once and expires in ${Math.round(r.expires_in / 60)} minutes. The installer prints the server key it pinned: it should be <strong>${esc(r.server_fingerprint)}</strong>. The machine needs Tailscale; otherwise add <code>--addr IP</code>.`;
-      $('#dcp').onclick = () => navigator.clipboard && navigator.clipboard.writeText(cmd).then(() => toast('Command copied'), () => toast('Could not copy; select the text instead'));
+      const win = `& ([scriptblock]::Create((irm ${location.origin}/install.ps1))) -Server ${location.origin} -Code '${r.code}'`;
+      const row = (id, text) => `<br><code id="${id}cmd">${esc(text)}</code> <button class="btn s" type="button" id="${id}cp">Copy</button><br>`;
+      n.innerHTML = `On a Linux machine, signed in to its desktop (not as root), run:${row('d', cmd)}On a Windows machine, signed in, run in PowerShell:${row('w', win)}It downloads the agent, checks it, enrols it and starts it, and installs ffmpeg if it is missing (add <code>--no-ffmpeg</code> on Linux or <code>-NoFFmpeg</code> on Windows to skip that). The code works once, so use one of the two, and expires in ${Math.round(r.expires_in / 60)} minutes. The installer prints the server key it pinned: it should be <strong>${esc(r.server_fingerprint)}</strong>. The machine needs Tailscale; otherwise add <code>--addr IP</code> (Windows: <code>-Addr IP</code>).`;
+      for (const [id, text] of [['d', cmd], ['w', win]]) $(`#${id}cp`).onclick = () => navigator.clipboard && navigator.clipboard.writeText(text).then(() => toast('Command copied'), () => toast('Could not copy; select the text instead'));
     } catch (e) { if (e !== 0) toast('Could not create a code') } finally { $('#da').disabled = false }
   };
   $('#db').onclick = async e => {

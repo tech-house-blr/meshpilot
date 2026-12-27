@@ -453,6 +453,13 @@ def agent_installer():
     return r
 
 
+@app.route("/install.ps1")
+def agent_installer_windows():
+    r = send_file(os.path.join(BASE, "installer", "install.ps1"), mimetype="text/plain", max_age=0)
+    r.headers["Cache-Control"] = "no-store"
+    return r
+
+
 # ---------- installable app (public: no secrets) ----------
 @app.route("/manifest.webmanifest")
 def manifest():
