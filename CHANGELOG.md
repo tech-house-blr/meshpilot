@@ -4,6 +4,8 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-28
+
 ### Added
 - A first Windows agent (64-bit x86): the screen (all monitors as one picture, at real pixels on scaled displays), mouse, keyboard including any Unicode character, and clipboard text from the browser to the machine. H.264 through `ffmpeg` (NVENC, Quick Sync, AMF or x264, whichever works), screenshots otherwise. `install-service` sets it to start when you sign in, without administrator rights. It updates itself from a signed release with rollback, as on Linux. The Machines page shows the PowerShell install command, served from `/install.ps1`. The lock screen, UAC prompts and programs running as administrator cannot be seen or controlled.
 - The Windows agent sends the machine's real pointer shape and hotspot (arrow, text cursor, resize handles, hidden), still drawn by the browser so it does not lag.
