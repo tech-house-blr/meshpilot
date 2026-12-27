@@ -44,7 +44,7 @@ func TestEnrolSavesPinnedIdentityPrivately(t *testing.T) {
 		t.Fatal("the private seed must never be sent")
 	}
 	st, _ := os.Stat(identityPath(dir))
-	if st.Mode().Perm() != 0o600 {
+	if st.Mode().Perm() != 0o600 && os.PathSeparator == '/' { // Windows uses access lists instead
 		t.Fatalf("identity file mode %v", st.Mode().Perm())
 	}
 	back, err := loadIdentity(dir)

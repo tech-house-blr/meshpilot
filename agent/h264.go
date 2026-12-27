@@ -30,7 +30,7 @@ type frameEncoder interface {
 var h264Usable = func() bool { return h264Kind() != "" }
 
 // newH264 starts an encoder for frames of the given size. It is a variable so tests can replace it.
-var newH264 = func(w, h int) (frameEncoder, error) { return startFFmpeg(h264Kind(), w, h) }
+var newH264 = func(w, h int) (frameEncoder, error) { return startFFmpeg(kindForSize(h264Kind(), w, h), w, h) }
 
 var (
 	kindOnce sync.Once
@@ -75,6 +75,16 @@ func h264Kind() string {
 		})
 	})
 	return kindVal
+}
+
+// Hardware H.264 encoders stop at 4096 pixels a side; wider desktops (two monitors) go to the CPU.
+const hwMaxSide = 4096
+
+func kindForSize(kind string, w, h int) string {
+	if kind != "" && (w > hwMaxSide || h > hwMaxSide) {
+		return "x264"
+	}
+	return kind
 }
 
 const probeSize = 256 // hardware encoders refuse very small pictures

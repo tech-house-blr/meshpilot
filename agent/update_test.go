@@ -27,8 +27,11 @@ func (f *fakeService) Healthy(v string) bool { return f.healthy[v] }
 
 // release serves a signed release of `version` whose program is a script printing that version.
 func release(t *testing.T, version string, tamper func(files map[string][]byte)) (string, string) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake program is a shell script")
+	}
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
-	name := "meshpilot-agent-" + runtime.GOOS + "-" + runtime.GOARCH
+	name := assetName(runtime.GOOS, runtime.GOARCH)
 	bin := []byte("#!/bin/sh\necho meshpilot-agent " + version + "\n")
 	m := []byte(fmt.Sprintf("version %s\n%x  %s\n", version, sha256.Sum256(bin), name))
 	sig := base64.StdEncoding.EncodeToString(ed25519.Sign(priv, append([]byte(manifestDomain), m...)))
@@ -91,7 +94,7 @@ func TestUpdateRefuses(t *testing.T) {
 		"an altered manifest": {"0.9.0", "0.8.0", "failed", func(f map[string][]byte) { f["MANIFEST"] = append(f["MANIFEST"], '\n') }, false},
 		"a missing signature": {"0.9.0", "0.8.0", "failed", func(f map[string][]byte) { delete(f, "MANIFEST.sig") }, false},
 		"another signing key": {"0.9.0", "0.8.0", "failed", nil, true},
-		"an altered program":  {"0.9.0", "0.8.0", "failed", func(f map[string][]byte) { f["meshpilot-agent-"+runtime.GOOS+"-"+runtime.GOARCH] = []byte("evil") }, false},
+		"an altered program":  {"0.9.0", "0.8.0", "failed", func(f map[string][]byte) { f[assetName(runtime.GOOS, runtime.GOARCH)] = []byte("evil") }, false},
 		"an older release":    {"0.7.0", "0.8.0", "current", nil, false},
 		"the same release":    {"0.8.0", "0.8.0", "current", nil, false},
 		"a development build": {"0.9.0", "dev", "failed", nil, false},
