@@ -4,6 +4,8 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-27
+
 ### Changed
 
 - **Breaking:** Mesh Pilot is now only about your machines. The Dashboard, Processes, Services, Updates, Logs, Storage, Files, Network, Power and server Desktop pages, which only worked on the machine running the server, are removed along with their API routes. A new Overview page replaces the Dashboard. To see the server's own screen, run the agent on it.
