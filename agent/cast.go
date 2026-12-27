@@ -115,7 +115,7 @@ func screenMode(cap Capturer) (mode, note string) {
 	if _, ok := cap.(videoCaster); !ok {
 		if runtime.GOOS == "windows" {
 			if h264Usable() {
-				return "screenshots", "sent as H.264 through ffmpeg"
+				return "live", ""
 			}
 			return "screenshots", "no ffmpeg with a working H.264 encoder was found, so plain pixels are sent"
 		}

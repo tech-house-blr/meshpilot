@@ -3,12 +3,11 @@ package main
 import (
 	"bufio"
 	"bytes"
-	"crypto/sha256"
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"hash/maphash"
 	"io"
-	"log"
 	"net"
 	"sync"
 	"time"
@@ -20,7 +19,21 @@ const (
 	encCursor      = -239
 	maxCutText     = 1 << 20
 	tick           = 40 * time.Millisecond
+	pacedTick      = 15 * time.Millisecond // how often a paced screen is checked for a change
+	staleFrame     = 100 * time.Millisecond
 )
+
+// pacedScreen is a screen backend that never changes a frame it has returned, and can be captured while the last
+// picture is still being encoded. Its client gets a picture as soon as it asks for one, not on the next tick, and
+// the next capture overlaps the current encode.
+type pacedScreen interface{ Paced() }
+
+// grabbed is a frame captured ahead of the request that will use it.
+type grabbed struct {
+	f   Frame
+	err error
+	at  time.Time
+}
 
 type updateRequest struct {
 	incremental bool
@@ -43,17 +56,21 @@ type session struct {
 	desktopSize bool
 	sentW       int
 	sentH       int
-	lastHash    [32]byte
+	lastHash    uint64
 	haveHash    bool
 	forceFull   bool
 	wantCursor  bool // the client can draw a pointer from a shape we send
 	sendCursor  bool // the shape has not been sent since the client's format last changed
+	sentShape   *cursorShape
+
+	wake  chan struct{} // a request has arrived
+	ahead chan grabbed  // used by the updater alone
 
 	wantH264 bool         // the client can decode H.264 and this machine can encode it
-	enc      frameEncoder // the running encoder, made on first use and again after a resize
+	tiles    []*videoTile // the running encoders, made on first use and again after a resize
 	encW     int
 	encH     int
-	encFresh bool // the next picture is the first of a new stream
+	noStrips bool // encoding in strips failed, so the screen is encoded whole
 
 	done      <-chan struct{}
 	casting   bool // live video is being pushed; screenshot updates are paused
@@ -61,7 +78,7 @@ type session struct {
 }
 
 func newSession(conn net.Conn, r *bufio.Reader, c Capturer, i Injector, name string) *session {
-	return &session{conn: conn, r: r, cap: c, inj: i, name: name, pf: defaultFormat}
+	return &session{conn: conn, r: r, cap: c, inj: i, name: name, pf: defaultFormat, wake: make(chan struct{}, 1)}
 }
 
 func (s *session) write(b []byte) error {
@@ -190,6 +207,10 @@ func (s *session) readMessage() error {
 		s.mu.Lock()
 		s.pending = req
 		s.mu.Unlock()
+		select {
+		case s.wake <- struct{}{}:
+		default:
+		}
 	case 4: // KeyEvent
 		b := make([]byte, 7)
 		if _, err := io.ReadFull(s.r, b); err != nil {
@@ -223,19 +244,50 @@ func (s *session) readMessage() error {
 }
 
 func (s *session) updater(done <-chan struct{}) {
-	t := time.NewTicker(tick)
+	every, wake := tick, chan struct{}(nil) // a nil channel never fires
+	if _, ok := s.cap.(pacedScreen); ok {
+		every, wake = pacedTick, s.wake
+	}
+	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
 		select {
 		case <-done:
 			return
 		case <-t.C:
-			if err := s.maybeSend(); err != nil {
-				s.conn.Close()
-				return
-			}
+		case <-wake:
+		}
+		if err := s.maybeSend(); err != nil {
+			s.conn.Close()
+			return
 		}
 	}
+}
+
+// frame returns the screen as it is now, or as it was captured while the last picture was being encoded.
+func (s *session) frame() (Frame, error) {
+	if s.ahead != nil {
+		g := <-s.ahead
+		s.ahead = nil
+		if g.err == nil && time.Since(g.at) < staleFrame {
+			return g.f, nil
+		}
+	}
+	return s.cap.Frame()
+}
+
+// captureAhead starts the next capture, so it runs while this picture is encoded and sent.
+func (s *session) captureAhead() {
+	if _, ok := s.cap.(pacedScreen); !ok {
+		return
+	}
+	ch := make(chan grabbed, 1)
+	s.ahead = ch
+	go func() {
+		at := time.Now()
+		f, err := s.cap.Frame()
+		ch <- grabbed{f, err, at}
+	}()
 }
 
 func (s *session) maybeSend() error {
@@ -243,19 +295,22 @@ func (s *session) maybeSend() error {
 	req := s.pending
 	pf, ds, force := s.pf, s.desktopSize, s.forceFull
 	cursor := s.wantCursor && s.sendCursor
+	wantCursor := s.wantCursor
 	casting := s.casting
 	s.mu.Unlock()
 	if req == nil || casting {
 		return nil
 	}
-	f, err := s.cap.Frame()
-	if err != nil {
-		return nil // transient capture failure: try again on the next tick
+	shape := s.cursorNow()
+	if wantCursor && !shape.equal(s.sentShape) {
+		cursor = true
 	}
-	if f.W < 1 || f.H < 1 || len(f.Pix) != f.W*f.H*4 {
+	f, err := s.frame()
+	if err != nil || f.W < 1 || f.H < 1 || len(f.Pix) != f.W*f.H*4 {
+		// transient capture failure: try again on the next tick
 		return nil
 	}
-	hash := sha256.Sum256(f.Pix)
+	hash := maphash.Bytes(hashSeed, f.Pix)
 	resized := f.W != s.sentW || f.H != s.sentH
 	s.mu.Lock()
 	changed := !s.haveHash || hash != s.lastHash
@@ -263,58 +318,67 @@ func (s *session) maybeSend() error {
 	if resized && !ds {
 		return nil // client cannot follow a size change; keep the old size rather than corrupt the image
 	}
-	if req.incremental && !changed && !resized && !force && !cursor {
+	all := !req.incremental || force
+	picture := !req.incremental || changed || resized || force
+	if !picture && !cursor {
 		return nil
 	}
-	var b bytes.Buffer
-	b.Write([]byte{0, 0})
-	rects := uint16(1)
-	if cursor {
-		rects = 2
+	var body bytes.Buffer
+	rects := uint16(0)
+	rect := func(x, y, w, h int, enc int32) {
+		binary.Write(&body, binary.BigEndian, [4]uint16{uint16(x), uint16(y), uint16(w), uint16(h)})
+		binary.Write(&body, binary.BigEndian, enc)
+		rects++
 	}
 	if resized {
-		binary.Write(&b, binary.BigEndian, rects)
-		binary.Write(&b, binary.BigEndian, [4]uint16{0, 0, uint16(f.W), uint16(f.H)})
-		binary.Write(&b, binary.BigEndian, int32(encDesktopSize))
+		rect(0, 0, f.W, f.H, encDesktopSize)
 		s.sentW, s.sentH = f.W, f.H
-	} else if payload, ok := s.encodeVideo(f); ok {
-		binary.Write(&b, binary.BigEndian, rects)
-		binary.Write(&b, binary.BigEndian, [4]uint16{0, 0, uint16(f.W), uint16(f.H)})
-		binary.Write(&b, binary.BigEndian, int32(encH264))
-		flags := uint32(0)
-		if s.encFresh {
-			flags = 1 // start a new decoder: the stream begins with a keyframe
+	} else if picture {
+		s.captureAhead()
+		if video, ok := s.encodeVideo(f, all); ok {
+			for _, v := range video {
+				rect(v.x, 0, v.w, f.H, encH264)
+				flags := uint32(0)
+				if v.fresh {
+					flags = 1 // start a new decoder: the stream begins with a keyframe
+				}
+				binary.Write(&body, binary.BigEndian, uint32(len(v.p)))
+				binary.Write(&body, binary.BigEndian, flags)
+				body.Write(v.p)
+			}
+		} else {
+			x, y, w, h := clip(req, f.W, f.H)
+			if w == 0 || h == 0 {
+				return nil
+			}
+			rect(x, y, w, h, encRaw)
+			body.Write(encodeRect(f, x, y, w, h, pf))
 		}
-		binary.Write(&b, binary.BigEndian, uint32(len(payload)))
-		binary.Write(&b, binary.BigEndian, flags)
-		b.Write(payload)
-		s.encFresh = false
-	} else {
-		x, y, w, h := clip(req, f.W, f.H)
-		if w == 0 || h == 0 {
-			return nil
-		}
-		binary.Write(&b, binary.BigEndian, rects)
-		binary.Write(&b, binary.BigEndian, [4]uint16{uint16(x), uint16(y), uint16(w), uint16(h)})
-		binary.Write(&b, binary.BigEndian, int32(encRaw))
-		b.Write(encodeRect(f, x, y, w, h, pf))
 	}
 	if cursor {
-		b.Write(cursorRect(pf))
+		body.Write(shape.rect(pf))
+		rects++
+	}
+	if rects == 0 {
+		return nil
 	}
 	// The request is answered once the update is built. Clearing it only after the write could erase the client's
 	// next request, which a fast client sends as soon as it has this update.
 	s.mu.Lock()
 	s.pending = nil
 	s.mu.Unlock()
-	if err := s.write(b.Bytes()); err != nil {
+	msg := binary.BigEndian.AppendUint16([]byte{0, 0}, rects)
+	if err := s.write(append(msg, body.Bytes()...)); err != nil {
 		return err
 	}
 	s.mu.Lock()
 	if cursor {
-		s.sendCursor = false
+		s.sendCursor, s.sentShape = false, shape
 	}
-	s.lastHash, s.haveHash, s.forceFull = hash, true, false
+	// A cursor sent on its own leaves the picture owing.
+	if picture {
+		s.lastHash, s.haveHash, s.forceFull = hash, true, false
+	}
 	s.mu.Unlock()
 	return nil
 }
@@ -332,47 +396,4 @@ func clip(r *updateRequest, w, h int) (x, y, cw, ch int) {
 		ch = h - y
 	}
 	return
-}
-
-// encodeVideo returns the next H.264 picture of the screen, or false when this client gets plain pixels instead:
-// it cannot decode video, or the encoder failed (it then stays off for the rest of the session).
-func (s *session) encodeVideo(f Frame) ([]byte, bool) {
-	s.mu.Lock()
-	want := s.wantH264
-	s.mu.Unlock()
-	if !want {
-		return nil, false
-	}
-	if s.enc != nil && (s.encW != f.W || s.encH != f.H) {
-		s.stopEncoder()
-	}
-	if s.enc == nil {
-		e, err := newH264(f.W, f.H)
-		if err != nil {
-			s.giveUpOnVideo(err)
-			return nil, false
-		}
-		s.enc, s.encW, s.encH, s.encFresh = e, f.W, f.H, true
-	}
-	p, err := s.enc.Encode(f.Pix)
-	if err != nil {
-		s.giveUpOnVideo(err)
-		return nil, false
-	}
-	return p, true
-}
-
-func (s *session) giveUpOnVideo(err error) {
-	log.Printf("%v: H.264 stopped (%v); sending plain pixels", s.conn.RemoteAddr(), err)
-	s.stopEncoder()
-	s.mu.Lock()
-	s.wantH264, s.forceFull = false, true
-	s.mu.Unlock()
-}
-
-func (s *session) stopEncoder() {
-	if s.enc != nil {
-		s.enc.Close()
-		s.enc = nil
-	}
 }

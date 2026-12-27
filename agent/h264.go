@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -15,8 +16,8 @@ import (
 const (
 	encH264 = 50 // the RFB "Open H.264" encoding; the browser decodes it with WebCodecs
 
-	h264FirstWait = 3 * time.Second       // how long one frame may take to come back from the encoder
-	h264Settle    = 10 * time.Millisecond // a packet is whole once the encoder has said nothing for this long
+	h264FirstWait = 3 * time.Second // how long one frame may take to come back from the encoder
+	maxFLVTag     = 32 << 20
 )
 
 // frameEncoder turns screen frames into H.264. Each call returns one access unit in Annex B form (with SPS and
@@ -136,16 +137,17 @@ func ffmpegArgs(kind string, w, h int) []string {
 			"-x264-params", "slices=1:sliced-threads=0:keyint=infinite:repeat-headers=1")
 	}
 	// One slice per frame, no timestamps stretched to a fixed rate, headers on every keyframe, every packet written at once.
+	// FLV only wraps the stream: it gives each picture's length, so a picture is known to be whole the moment it arrives.
 	return append(args, "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
 		"-g", "600", "-fps_mode", "passthrough", "-bsf:v", "dump_extra=freq=keyframe",
-		"-flush_packets", "1", "-avioflags", "direct", "-f", "h264", "-")
+		"-flush_packets", "1", "-avioflags", "direct", "-flvflags", "no_duration_filesize", "-f", "flv", "-")
 }
 
 type ffmpegEnc struct {
-	cmd    *exec.Cmd
-	in     io.WriteCloser
-	chunks chan []byte
-	w, h   int
+	cmd      *exec.Cmd
+	in       io.WriteCloser
+	pictures chan []byte
+	w, h     int
 }
 
 func startFFmpeg(kind string, w, h int) (*ffmpegEnc, error) {
@@ -165,24 +167,16 @@ func startFFmpeg(kind string, w, h int) (*ffmpegEnc, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	e := &ffmpegEnc{cmd: cmd, in: in, chunks: make(chan []byte, 64), w: w, h: h}
+	e := &ffmpegEnc{cmd: cmd, in: in, pictures: make(chan []byte, 4), w: w, h: h}
 	go func() {
-		defer close(e.chunks)
-		for {
-			b := make([]byte, 64<<10)
-			n, err := out.Read(b)
-			if n > 0 {
-				e.chunks <- b[:n]
-			}
-			if err != nil {
-				return
-			}
-		}
+		defer close(e.pictures)
+		readFLV(out, func(p []byte) { e.pictures <- p })
+		io.Copy(io.Discard, out) // never leave ffmpeg blocked on a full pipe
 	}()
 	return e, nil
 }
 
-// Encode feeds one frame and returns the packet the encoder makes from it.
+// Encode feeds one frame and returns the picture the encoder makes from it.
 func (e *ffmpegEnc) Encode(rgba []byte) ([]byte, error) {
 	if len(rgba) != e.w*e.h*4 {
 		return nil, errors.New("frame size changed")
@@ -190,29 +184,58 @@ func (e *ffmpegEnc) Encode(rgba []byte) ([]byte, error) {
 	if _, err := e.in.Write(rgba); err != nil {
 		return nil, err
 	}
-	var buf []byte
 	deadline := time.NewTimer(h264FirstWait)
 	defer deadline.Stop()
-	for {
-		wait := h264Settle
-		if !hasSlice(buf) {
-			wait = h264FirstWait
+	select {
+	case p, ok := <-e.pictures:
+		if !ok {
+			return nil, errors.New("encoder stopped")
 		}
-		select {
-		case c, ok := <-e.chunks:
-			if !ok {
-				return nil, errors.New("encoder stopped")
+		return p, nil
+	case <-deadline.C:
+		return nil, errors.New("encoder gave no picture")
+	}
+}
+
+// readFLV takes the H.264 pictures out of an FLV stream and passes each on in Annex B form, until the stream ends
+// or stops making sense.
+func readFLV(r io.Reader, picture func([]byte)) {
+	head := make([]byte, 13) // file header and the first "previous tag size"
+	if _, err := io.ReadFull(r, head); err != nil || string(head[:3]) != "FLV" {
+		return
+	}
+	for {
+		if _, err := io.ReadFull(r, head[:11]); err != nil {
+			return
+		}
+		n := int(head[1])<<16 | int(head[2])<<8 | int(head[3])
+		if n > maxFLVTag {
+			return
+		}
+		tag := make([]byte, n+4) // the data, then this tag's size
+		if _, err := io.ReadFull(r, tag); err != nil {
+			return
+		}
+		// A video tag holding coded pictures: codec byte, packet type 1, three bytes of time, then the NAL units.
+		if head[0] == 9 && n > 5 && tag[0]&0x0f == 7 && tag[1] == 1 {
+			if p := annexB(tag[5:n]); hasSlice(p) {
+				picture(p)
 			}
-			buf = append(buf, c...)
-		case <-time.After(wait):
-			if hasSlice(buf) {
-				return buf, nil
-			}
-			return nil, errors.New("encoder gave no picture")
-		case <-deadline.C:
-			return nil, errors.New("encoder too slow")
 		}
 	}
+}
+
+// annexB rewrites NAL units that carry a 4-byte length into ones that start with a start code, in place.
+func annexB(b []byte) []byte {
+	for i := 0; i+4 <= len(b); {
+		n := int(binary.BigEndian.Uint32(b[i:]))
+		if n < 0 || n > len(b)-i-4 {
+			return nil
+		}
+		binary.BigEndian.PutUint32(b[i:], 1)
+		i += 4 + n
+	}
+	return b
 }
 
 func (e *ffmpegEnc) Close() {

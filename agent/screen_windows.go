@@ -60,6 +60,8 @@ const (
 	smCXVirtual  = 78
 	smCYVirtual  = 79
 
+	dupRetryAfter = 3 * time.Second
+
 	srcCopy = 0x00cc0020
 
 	inputMouse    = 0
@@ -120,6 +122,14 @@ type winScreen struct {
 	bits    unsafe.Pointer
 	w, h    int
 
+	dup      *duplicator // Desktop Duplication, or nil while the screen is copied with GDI
+	dupRetry time.Time
+	last     Frame // what the duplicator last gave
+
+	cursor       sync.Mutex // guards the two below
+	cursorHandle uintptr
+	cursorShape  *cursorShape
+
 	input   sync.Mutex
 	keys    *keyboard
 	buttons uint8
@@ -149,14 +159,22 @@ func openScreen(kind, display string) (Capturer, Injector, error) {
 	if _, err := s.Frame(); err != nil {
 		return nil, nil, fmt.Errorf("cannot capture the screen (is this the signed-in, unlocked desktop?): %w", err)
 	}
-	log.Printf("screen: Windows desktop %dx%d (GDI capture)", s.w, s.h)
+	how := "GDI"
+	if s.dup != nil {
+		how = "Desktop Duplication"
+	}
+	log.Printf("screen: Windows desktop %dx%d (%s capture)", s.w, s.h, how)
 	return s, s, nil
 }
 
 // LocalCursor says the captured picture has no pointer in it, so the browser draws one.
 func (s *winScreen) LocalCursor() bool { return true }
 
+// Paced says a returned frame is never changed, so the next one can be captured while it is encoded.
+func (s *winScreen) Paced() {}
+
 func (s *winScreen) release() {
+	s.dropDuplicator()
 	if s.memDC != 0 {
 		pDeleteDC.Call(s.memDC)
 	}
@@ -195,6 +213,18 @@ func (s *winScreen) Frame() (Frame, error) {
 	if w < 1 || h < 1 || w > 0xffff || h > 0xffff {
 		return Frame{}, fmt.Errorf("unusable desktop size %dx%d", w, h)
 	}
+	if s.dup != nil && w == s.w && h == s.h && x == s.dup.x && y == s.dup.y {
+		changed, err := s.dup.update(unsafe.Slice((*byte)(s.bits), w*h*4), w)
+		if err == nil {
+			if changed || s.last.Pix == nil {
+				s.last = Frame{W: w, H: h, Pix: bgrxToRGBA(unsafe.Slice((*byte)(s.bits), w*h*4))}
+			}
+			return s.last, nil
+		}
+		log.Printf("screen: desktop duplication stopped (%v); copying with GDI for now", err)
+		s.dropDuplicator()
+		s.dupRetry = time.Now().Add(dupRetryAfter)
+	}
 	screen, _, err := pGetDC.Call(0)
 	if screen == 0 {
 		return Frame{}, fmt.Errorf("GetDC: %w", err)
@@ -204,12 +234,35 @@ func (s *winScreen) Frame() (Frame, error) {
 		if err := s.resize(screen, w, h); err != nil {
 			return Frame{}, err
 		}
+		s.dupRetry = time.Time{}
+	}
+	// Start duplicating before the GDI copy, so no change falls between the two.
+	s.dropDuplicator()
+	if time.Now().After(s.dupRetry) {
+		d, err := newDuplicator(x, y, w, h)
+		if err != nil {
+			if s.dupRetry.IsZero() {
+				log.Printf("screen: no desktop duplication (%v); copying with GDI", err)
+			}
+			s.dupRetry = time.Now().Add(dupRetryAfter)
+		}
+		s.dup = d
 	}
 	if r, _, err := pBitBlt.Call(s.memDC, 0, 0, uintptr(w), uintptr(h), screen, uintptr(x), uintptr(y), srcCopy); r == 0 {
+		s.dropDuplicator()
 		return Frame{}, fmt.Errorf("BitBlt: %w", err) // for example while the lock screen or a UAC prompt is up
 	}
 	pGdiFlush.Call()
-	return Frame{W: w, H: h, Pix: bgrxToRGBA(unsafe.Slice((*byte)(s.bits), w*h*4))}, nil
+	f := Frame{W: w, H: h, Pix: bgrxToRGBA(unsafe.Slice((*byte)(s.bits), w*h*4))}
+	s.last = f
+	return f, nil
+}
+
+func (s *winScreen) dropDuplicator() {
+	if s.dup != nil {
+		s.dup.close()
+		s.dup = nil
+	}
 }
 
 // vkForRune asks the keyboard layout which key types r, ignoring the Shift state: the browser sends Shift itself.
