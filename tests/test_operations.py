@@ -35,7 +35,7 @@ class EveryRouteDeclaresAnOperation(unittest.TestCase):
         self.assertEqual(open_api, ["/api/agent/enrol"])
 
     def test_websocket_route_is_covered(self):
-        self.assertEqual(meshapp.app.view_functions["desktop_ws"]._operation, "desktop.connect")
+        self.assertEqual(meshapp.app.view_functions["machine_ws"]._operation, "machines.connect")
 
     def test_api_refuses_an_unknown_operation_at_import(self):
         with self.assertRaises(ValueError):
@@ -57,8 +57,8 @@ class RoleRules(unittest.TestCase):
             self.assertTrue(authz.decide_operation(self.ADMIN, op).allowed, op)
 
     def test_no_actor_and_unknown_role_are_denied(self):
-        self.assertFalse(authz.decide_operation(None, "stats.view").allowed)
-        self.assertFalse(authz.decide_operation(authz.Actor("x", "guest"), "stats.view").allowed)
+        self.assertFalse(authz.decide_operation(None, "machines.view").allowed)
+        self.assertFalse(authz.decide_operation(authz.Actor("x", "guest"), "machines.view").allowed)
 
     def test_unknown_operation(self):
         self.assertEqual(authz.decide_operation(self.ADMIN, "nope").code, "unknown_operation")
@@ -77,34 +77,30 @@ class RouteEnforcement(unittest.TestCase):
 
     def test_viewer_can_read_but_not_change_or_see_private_data(self):
         meshapp.ACTOR = authz.Actor("v", "viewer")
-        self.assertEqual(self.c.get("/api/stats").status_code, 200)
+        self.assertEqual(self.c.get("/api/machines").status_code, 200)
         r = self.c.get("/api/audit")
         self.assertEqual((r.status_code, r.get_json()["code"]), (403, "role_sensitive"))
-        r = self.c.get("/api/fs/list?path=/")
-        self.assertEqual((r.status_code, r.get_json()["code"]), (403, "role_sensitive"))
-        r = self.c.post("/api/power", json={"action": "reboot"}, headers=H)
+        r = self.c.post("/api/devices/revoke", json={"id": "x"}, headers=H)
         self.assertEqual((r.status_code, r.get_json()["code"]), (403, "role_destructive"))
-        r = self.c.post("/api/fs/delete", json={"paths": ["/tmp/x"]}, headers=H)
-        self.assertEqual(r.get_json()["code"], "role_destructive")
-        r = self.c.post("/api/processes/kill", json={"pid": 1}, headers=H)
-        self.assertEqual(r.get_json()["code"], "role_destructive")
+        r = self.c.post("/api/devices/enrol-code", json={}, headers=H)
+        self.assertEqual((r.status_code, r.get_json()["code"]), (403, "role_write"))
 
     def test_denied_change_is_audited_and_does_nothing(self):
         meshapp.ACTOR = authz.Actor("v", "viewer")
         before = len(open(meshapp.audit.path).read().splitlines()) if os.path.exists(meshapp.audit.path) else 0
-        self.c.post("/api/power", json={"action": "reboot"}, headers=H)
+        self.c.post("/api/devices/revoke", json={"id": "x"}, headers=H)
         lines = open(meshapp.audit.path).read().splitlines()
         self.assertEqual(len(lines), before + 1)
         e = json.loads(lines[-1])
-        self.assertEqual((e["event"], e["outcome"]), ("power", "denied"))
+        self.assertEqual((e["event"], e["outcome"]), ("devices.revoke", "denied"))
 
     def test_signed_out_is_still_401_and_csrf_still_400(self):
         anon = meshapp.app.test_client()
-        self.assertEqual(anon.get("/api/stats").status_code, 401)
-        self.assertEqual(self.c.post("/api/fs/mkdir", json={}).status_code, 400)
+        self.assertEqual(anon.get("/api/audit").status_code, 401)
+        self.assertEqual(self.c.post("/api/devices/revoke", json={}).status_code, 400)
 
     def test_admin_still_reaches_the_route(self):
-        self.assertEqual(self.c.get("/api/stats").status_code, 200)
+        self.assertEqual(self.c.get("/api/machines").status_code, 200)
         self.assertEqual(self.c.get("/api/audit").status_code, 200)
 
 

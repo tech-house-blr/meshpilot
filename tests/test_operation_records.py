@@ -30,16 +30,16 @@ class OperationRecords(unittest.TestCase):
         meshapp.ACTOR = self.orig
 
     def test_every_api_response_carries_an_operation_id(self):
-        r = self.c.get("/api/stats")
+        r = self.c.get("/api/machines")
         self.assertRegex(r.headers["X-Operation-Id"], r"^op_[0-9a-f]{12}$")
-        self.assertNotEqual(r.headers["X-Operation-Id"], self.c.get("/api/stats").headers["X-Operation-Id"])
-        self.assertIn("X-Operation-Id", meshapp.app.test_client().get("/api/stats").headers)   # even when signed out
+        self.assertNotEqual(r.headers["X-Operation-Id"], self.c.get("/api/machines").headers["X-Operation-Id"])
+        self.assertIn("X-Operation-Id", meshapp.app.test_client().get("/api/machines").headers)   # even when signed out
 
     def test_a_change_is_recorded_with_who_what_decision_and_time(self):
-        r = self.c.post("/api/fs/mkdir", json={"path": "/proc/nope", "name": "x"}, headers=H)
+        r = self.c.post("/api/sessions/revoke-others", json={}, headers=H)
         e = last_entry()
         self.assertEqual(e["op"], r.headers["X-Operation-Id"])
-        self.assertEqual((e["operation"], e["actor"], e["resource"], e["decision"]), ("fs.mkdir", "admin", "host", "ok"))
+        self.assertEqual((e["operation"], e["actor"], e["resource"], e["decision"]), ("sessions.revoke", "admin", "host", "ok"))
         self.assertIsInstance(e["ms"], float)
 
     def test_a_policy_denial_is_recorded_even_for_a_read(self):
@@ -50,7 +50,7 @@ class OperationRecords(unittest.TestCase):
 
     def test_allowed_reads_are_not_logged(self):
         n = len(open(meshapp.audit.path).read().splitlines())
-        self.c.get("/api/stats")
+        self.c.get("/api/machines")
         self.assertEqual(len(open(meshapp.audit.path).read().splitlines()), n)
 
     def test_scan_records_the_machine_and_the_refusal_code(self):

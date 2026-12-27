@@ -6,7 +6,7 @@ Status values: `implemented`, `partial`, `missing`, `unsafe`, `unclear`, `not ap
 
 ## Summary
 
-Mesh Pilot started as a single-machine console (Pi Monitor) and still behaves like one: most routes act on the host that runs the server. The multi-machine layer is the Tailscale connector and the Machines page, and it is thin. The largest structural gaps are the missing resource and capability model, the lack of any authorization beyond "signed in", and sessions that cannot be revoked.
+Mesh Pilot started as a single-machine console (Pi Monitor) and the host-only pages inherited from it have since been removed. The multi-machine layer is the Tailscale connector and the Machines page, and it is thin. The largest structural gaps are the missing resource and capability model, the lack of any authorization beyond "signed in", and sessions that cannot be revoked.
 
 ## Matrix
 
@@ -29,8 +29,8 @@ Mesh Pilot started as a single-machine console (Pi Monitor) and still behaves li
 | 15 | Audit log content | implemented | `audit_requests` in `meshpilot/app.py`, `meshpilot/audit.py` | Each entry carries an operation ID, operation name, actor, resource, authorization decision and code, outcome and duration. Policy denials are logged even for reads. Older entries without these fields still verify. |
 | 16 | Audit integrity | partial | `meshpilot/audit.py` hash chain and `verify()`, `tests/test_audit.py` | Detects edits, but someone with file access can rewrite and re-chain it. Described as tamper-evident in the docs, which is accurate. No remote forwarding or signed checkpoints. |
 | 17 | Operations and jobs with cancellation | partial | `X-Operation-Id` and the audit record | Every request has an operation ID and a recorded duration. Long jobs (power, apt) still have no status endpoint, cancellation or timeout. That needs the agent (0.5). |
-| 18 | Approval for destructive actions | missing | `power`, `fs/delete`, `processes/kill` | Single click, no confirmation step in the API. |
-| 19 | Protocol logic out of API routes | unsafe | `meshpilot/app.py` holds file, process, service, apt, power and VNC proxy code (about 890 lines) | Everything lives in one module. Hard to test and to apply authorization uniformly. |
+| 18 | Approval for destructive actions | missing | `devices/revoke`, `devices/update` | Single click, no confirmation step in the API. |
+| 19 | Protocol logic out of API routes | partial | `meshpilot/app.py` | Host file, process, service, apt, power and VNC code is removed; agent proxy code still lives in the routes. |
 | 20 | Remote operations on other machines | missing | all `/api/*` routes except `machines` act on the local host | The console manages only the machine it runs on. The multi-machine goal is not implemented. |
 | 21 | Agent identity, enrollment, revocation, signed updates | partial | `meshpilot/devices.py`, `agent/identity.go`, `agent/grant.go`, `tests/test_devices.py` | Enrolment with one-time codes, per-device Ed25519 identity, a pinned server key, revocation and server-signed single-use grants (device-bound, 60 s, at most 120 s accepted) and a server proxy `/ws/machine/<id>` that authorizes, audits and issues them are implemented (`meshpilot/agentlink.py`, `tests/test_machine_proxy.py`). The shared token is gone. Still open: signed updates, device-side policy, and the browser UI does not use the new route yet (next PR). |
 | 22 | Agent does not duplicate SSH | not applicable yet | `agent/` serves a screen only | Screen sharing is something SSH does not provide. Scope is fine for now. |

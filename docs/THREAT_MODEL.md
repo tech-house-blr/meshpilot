@@ -4,7 +4,7 @@ Status: draft for review. It describes Mesh Pilot at 0.5.5. It will change as th
 
 ## What is being protected
 
-- **Control of managed machines.** Mesh Pilot can read and delete files, kill processes, change services, reboot, and soon show and drive a desktop.
+- **Control of managed machines.** Mesh Pilot can show and drive the screens of enrolled machines and update their agents.
 - **Credentials** in the vault (`vault.json`, `vault.key`) and the admin password hash and session key in `config.json`.
 - **The audit log** (`audit.log`), which is the record of who did what.
 - **The inventory**: what machines exist and what can be done to them.
@@ -12,7 +12,7 @@ Status: draft for review. It describes Mesh Pilot at 0.5.5. It will change as th
 ## Trust boundaries
 
 1. Browser to Mesh Pilot server. Carries the admin session.
-2. Mesh Pilot server to the host it runs on. The server runs as a normal user with a few `sudo -n` rights, so a server compromise reaches that user and those rights.
+2. Mesh Pilot server to the host it runs on. The server runs as a normal user and needs no `sudo` rights, so a server compromise reaches that user and those rights.
 3. Server to other machines (Tailscale discovery today, agents and protocols later).
 4. Server to the agent, then agent to the desktop it controls.
 5. The Tailscale network. Network membership is a connectivity fact. It is not permission to use Mesh Pilot.
@@ -84,8 +84,8 @@ For each: how it could happen, what exists today, what is planned, and the risk 
 - **Detection:** Chain verification on the Activity page.
 
 ### T9. Abuse of destructive and bulk actions
-- **Attack:** An authenticated user, or a script with a stolen session, deletes files, kills processes or reboots machines.
-- **Today:** Each action is one request. Power, delete and kill have no confirmation step in the API.
+- **Attack:** An authenticated user, or a script with a stolen session, drives screens, revokes agents or pushes agent updates.
+- **Today:** Each action is one request. Revoke and update have no confirmation step in the API.
 - **Planned:** Operation records, approval for destructive actions, per-operation permissions, rate limits on bulk work.
 - **Residual risk:** High. All admin actions are one request away.
 - **Detection:** Actions are audited after the fact.

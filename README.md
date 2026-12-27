@@ -14,17 +14,17 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
 </p>
 
-Mesh Pilot runs on one machine in your tailnet and finds every other device on it. For each device it shows what it is and whether it is online, and it lets you check, monitor and control the ones you own from a browser: system stats, files, services and a remote desktop. Nothing has to be exposed to the public internet, and nothing runs in someone else's cloud.
+Mesh Pilot runs on one machine in your tailnet and finds every other device on it. For each device it shows what it is and whether it is online, and it lets you check, monitor and control the ones you own from a browser: its screen, and the state of its agent. Nothing has to be exposed to the public internet, and nothing runs in someone else's cloud.
 
-> **Status: early development (pre-1.0).** Interfaces, config and file formats can change between minor releases, and the [changelog](CHANGELOG.md) calls out breaking changes. Mesh Pilot can read and delete files, stop services and power off the machine it runs on, behind a single admin password. Run it only inside your private network, never on the public internet. The security design has not been independently reviewed.
+> **Status: early development (pre-1.0).** Interfaces, config and file formats can change between minor releases, and the [changelog](CHANGELOG.md) calls out breaking changes. Mesh Pilot can view and control the screens of your machines, behind a single admin password. Run it only inside your private network, never on the public internet. The security design has not been independently reviewed.
 
 ## Features
 
 - **Finds your devices by itself.** It reads the local Tailscale API socket, so there is nothing to install on each device. You get the OS, status, owner and address of every machine. Devices owned by other accounts are view only.
 - **Says what each machine can really do.** A scan records what a machine supports (SSH, VNC, RDP, ADB), whether the service actually answered, how sure that is and when the answer expires. The Machines page shows it, with the evidence in a tooltip.
-- **A console for the host.** System stats, processes, storage, network, services, logs, updates and a file manager, plus a desktop in the browser through noVNC.
+- **One view of your machines.** The Overview lists what you can connect to now, what is offline, what needs attention and what happened recently. A machine running the agent opens its screen in the browser through noVNC.
 - **An encrypted credential vault.** AES-256-GCM, with a versioned file format that migrates itself on startup.
-- **A tamper-evident audit log.** Sign-ins, every state-changing call, downloads and vault access go into a hash-chained log. The Activity page warns you when the chain is broken.
+- **A tamper-evident audit log.** Sign-ins, every state-changing call and vault access go into a hash-chained log. The Activity page warns you when the chain is broken.
 - **Real sessions.** The cookie holds only a random token and the server keeps only its hash. Sessions end at logout, after 2 hours idle or after 12 hours, and you can see and end other signed-in devices from the Activity page.
 - **One rule for who may do what.** `authz.py` decides who can view, scan or use a machine, and every denial has a stable reason code.
 

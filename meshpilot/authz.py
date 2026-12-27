@@ -19,28 +19,18 @@ READ_ONLY_OPS = ("view",)
 # Every route that does something declares one of these names. The risk class decides which roles may call
 # it: a viewer gets only "read"; an admin gets everything. Operations that act on another machine
 # (scope "machine") are additionally checked by decide() with that machine and its capability.
-#   read       harmless to look at (dashboard numbers, lists of services and updates)
-#   sensitive  reveals data that should stay private (files, logs, accounts, the audit log, sessions)
+#   read       harmless to look at (the machine list)
+#   sensitive  reveals data that should stay private (accounts, agents, the audit log, sessions)
 #   write      changes something and can be undone
 #   destructive  deletes, stops or powers off something
 #   control    drives a screen or input device
 OPERATIONS = {
-    "stats.view": ("read", "host"), "history.view": ("read", "host"), "processes.view": ("read", "host"),
-    "storage.view": ("read", "host"), "network.view": ("read", "host"), "services.view": ("read", "host"),
-    "updates.view": ("read", "host"), "fs.places": ("read", "host"), "desktop.status": ("read", "host"),
     "machines.view": ("read", "machine"),
-    "users.view": ("sensitive", "host"), "logs.view": ("sensitive", "host"), "audit.view": ("sensitive", "host"),
-    "sessions.view": ("sensitive", "host"), "fs.list": ("sensitive", "host"), "fs.read": ("sensitive", "host"),
-    "fs.download": ("sensitive", "host"),
-    "devices.view": ("sensitive", "host"), "devices.enrol": ("write", "host"), "devices.revoke": ("destructive", "host"),
-    "devices.remove": ("destructive", "host"),
+    "users.view": ("sensitive", "host"), "audit.view": ("sensitive", "host"), "sessions.view": ("sensitive", "host"),
+    "devices.view": ("sensitive", "host"), "devices.enrol": ("write", "host"), "sessions.revoke": ("write", "host"),
+    "devices.revoke": ("destructive", "host"), "devices.remove": ("destructive", "host"),
     "devices.update": ("destructive", "host"),
-    "updates.run": ("write", "host"), "sessions.revoke": ("write", "host"), "fs.mkdir": ("write", "host"),
-    "fs.rename": ("write", "host"), "fs.paste": ("write", "host"), "fs.upload": ("write", "host"),
-    "fs.restore": ("write", "host"), "machines.scan": ("write", "machine"),
-    "fs.delete": ("destructive", "host"), "processes.kill": ("destructive", "host"),
-    "services.control": ("destructive", "host"), "power.control": ("destructive", "host"),
-    "desktop.connect": ("control", "host"), "machines.connect": ("control", "machine"),
+    "machines.scan": ("write", "machine"), "machines.connect": ("control", "machine"),
 }
 ROLE_ALLOWS = {"viewer": ("read",), "admin": ("read", "sensitive", "write", "destructive", "control")}
 
